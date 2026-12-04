@@ -213,9 +213,14 @@ extension ForecastUITests {
         XCTAssertEqual(toggle.label, "納入預算預扣")
         let initial = toggle.value as? String
         toggle.switches.firstMatch.tap()
-        XCTAssertNotEqual(toggle.value as? String, initial, "點了開關沒有切換")
+        // 切換後預測重新載入，等新的值出現、開關又能點了再還原。
+        let changed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value != %@ AND hittable == true", initial ?? ""), object: toggle
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [changed], timeout: 10), .completed, "點了開關沒有切換")
         // 還原，免得影響同一台模擬器的其他測試。
         toggle.switches.firstMatch.tap()
-        XCTAssertEqual(toggle.value as? String, initial)
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", initial ?? ""), object: toggle)
+        XCTAssertEqual(XCTWaiter().wait(for: [restored], timeout: 10), .completed, "沒有還原")
     }
 }

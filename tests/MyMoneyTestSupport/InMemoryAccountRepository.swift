@@ -394,7 +394,7 @@ extension InMemoryAccountRepository {
     ) -> InMemoryAccountRepository {
         InMemoryAccountRepository(
             accounts: SampleAccounts.all, summary: SampleAccounts.summary, statementPreviews: SampleAccounts.statementPreviews,
-            reconcilePreviews: [SampleAccounts.card.id: SampleAccounts.cardReconcilePreview],
+            reconcilePreviews: SampleAccounts.reconcilePreviews,
             gate: gate, loadDelay: loadDelay, loadDelayStartsAfter: loadDelayStartsAfter
         )
     }
@@ -532,6 +532,8 @@ public enum SampleAccounts {
 
     /// 「iOS 測試信用卡」的校準預覽(上游 `8ff5179`):未出帳 3,500 校準後 3,200(少 300),兩筆仍未出帳(一筆延至下期)、
     /// 一筆歷史待歸入(確認後轉為已出帳,已出帳 12,000 → 12,500)。
+    public static let reconcilePreviews: [AccountID: ReconcilePreview] = [card.id: cardReconcilePreview]
+
     public static let cardReconcilePreview = ReconcilePreview(
         period: .init(
             start: CalendarDay(year: 2026, month: 9, day: 16), end: CalendarDay(year: 2026, month: 10, day: 15),

@@ -173,7 +173,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(ScrollSupport.revealFully(card, in: app), "帳戶卡片沒有信用卡")
         XCTAssertEqual(
             card.label,
-            "iOS 測試信用卡，個人私帳，信用卡待繳總額 15,500 元，代墊 3,000 元，私帳 12,500 元，未出帳 3,500 元，每月 5 日繳款",
+            "iOS 測試信用卡，個人私帳，信用卡待繳總額 15,500 元，代墊 3,000 元，私帳 12,500 元，未出帳 3,500 元，每月 5 日繳款，預設扣款帳戶未設定",
             "信用卡卡片沒有念出待繳總額、代墊與私帳、未出帳與繳款日"
         )
         card.tap()
