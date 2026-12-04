@@ -77,11 +77,12 @@ final class IPadLayoutUITests: XCTestCase {
         XCTAssertTrue(create.waitForExistence(timeout: 10), "家庭頁沒有建立家庭的按鈕")
         assertLimited(create, in: app, "家庭頁的建立鈕")
 
-        // 統計:新增預算額度。
-        select(tab: "統計", in: app)
-        let budgets = app.buttons["budgets.add"]
-        XCTAssertTrue(ScrollSupport.revealFully(budgets, in: app), "統計頁沒有新增預算額度")
-        assertLimited(budgets, in: app, "統計頁的新增預算額度")
+        // 預算管理:每月總預算(從總覽的功能入口進去,ADR-0013)。
+        select(tab: "總覽", in: app)
+        app.openHomeEntry("budgets")
+        let budgets = app.buttons["budgets.total"]
+        XCTAssertTrue(ScrollSupport.revealFully(budgets, in: app), "預算管理沒有每月總預算")
+        assertLimited(budgets, in: app, "預算管理的每月總預算")
     }
 
     /// 帳號(頭像)按鈕在每個 tab 都看得到、點得到——窄的 iPad(直向的 mini)不能被收進「…」;

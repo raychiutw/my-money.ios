@@ -8,6 +8,8 @@ public struct OverviewEntry: Identifiable, Hashable, Sendable {
         case recurring
         case goals
         case forecast
+        /// 預算管理(從統計頁搬來，ADR-0013、#373)。
+        case budgets
 
         /// 入口的名稱(骨架屏與真實畫面共用,#201:名稱的寬度會影響入口格幾欄)。
         public var title: String {
@@ -15,6 +17,7 @@ public struct OverviewEntry: Identifiable, Hashable, Sendable {
             case .recurring: "週期收支"
             case .goals: "儲蓄目標"
             case .forecast: "現金流預測"
+            case .budgets: "預算管理"
             }
         }
     }

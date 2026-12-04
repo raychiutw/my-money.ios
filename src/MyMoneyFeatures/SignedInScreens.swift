@@ -23,6 +23,9 @@ public struct MainScreens {
     /// 規劃 → 現金流預測。
     public let forecast: ForecastModel
 
+    /// 總覽的功能入口 → 預算管理(ADR-0013)。
+    public let budgets: BudgetsModel
+
     /// 家庭 tab。
     public let household: HouseholdModel
 
@@ -78,6 +81,7 @@ public struct MainScreens {
         goals = SavingsGoalsModel(repository: savingsGoalRepository, context: context)
         statistics = StatisticsModel(repository: statisticsRepository, context: context)
         forecast = ForecastModel(repository: forecastRepository, context: context)
+        budgets = BudgetsModel(repository: statisticsRepository, context: context)
         household = HouseholdModel(
             repository: householdRepository, accounts: accountRepository, statistics: statisticsRepository,
             currentUser: currentUser, permissions: permissions, context: context

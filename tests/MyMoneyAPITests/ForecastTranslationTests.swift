@@ -290,6 +290,25 @@ struct ForecastTranslationTests {
         #expect(forecast.minBalance == Money(61570))
     }
 
+    /// 錄製方式:暫時建立每週五 700 的「iOS 測試每週早餐」、信用卡「iOS 測試週期卡」(結帳日 8、繳款日 18)
+    /// 與綁定它的每週二 90「iOS 測試每週串流」,2026-12-04 錄完刪除(上游 `e4555a7`)。
+    @Test("每週項目:每個星期五各一筆;綁信用卡的每週刷卡平移到同一個繳款日時，每次刷卡各自一筆、識別碼帶原刷卡日、名稱照後端")
+    func weeklyEvents() async throws {
+        try stub.reply(status: 200, fixture: "forecast-weekly-credit-card.json")
+
+        let events = try await repository.forecast(scope: .all).events
+
+        let breakfast = events.filter { $0.name == "iOS 測試每週早餐" }.prefix(3)
+        #expect(breakfast.map(\.date) == [
+            CalendarDay(year: 2026, month: 12, day: 4), CalendarDay(year: 2026, month: 12, day: 11), CalendarDay(year: 2026, month: 12, day: 18),
+        ])
+        let january = events.filter { $0.name.hasPrefix("iOS 測試每週串流") && $0.date == CalendarDay(year: 2027, month: 1, day: 18) }
+        #expect(january.count == 4)
+        #expect(Set(january.compactMap(\.key)).count == 4, "同一個繳款日的每週刷卡識別碼不能相撞")
+        #expect(january.first?.name == "iOS 測試每週串流 (12/15 刷 · iOS 測試週期卡 信用卡繳款日扣款)")
+        #expect(january.allSatisfy { $0.canSettle })
+    }
+
     @Test("舊的回應沒有 event_key、is_settled、can_settle 時:沒有識別碼、未繳、不能勾選，不壞掉")
     func legacyEventsCannotBeSettled() async throws {
         try stub.reply(status: 200, fixture: "forecast.json")
@@ -321,5 +340,37 @@ struct ForecastTranslationTests {
         await #expect(throws: RepositoryError.rejected("缺少 event_key")) {
             try await repository.setSettled(true, forEventKey: "")
         }
+    }
+
+    @Test("納入預算預扣(上游 ADR 0046):GET /forecast 帶 include_budget=1,事件多了每月月底的預算預留;不納入時不帶")
+    func includeBudget() async throws {
+        try stub.reply(status: 200, fixture: "forecast-include-budget.json")
+
+        let forecast = try await repository.forecast(scope: .all, includingBudget: true)
+
+        let url = try #require(stub.requests.first?.url)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(Set(items) == [URLQueryItem(name: "scope", value: "all"), URLQueryItem(name: "include_budget", value: "1")])
+        let reserve = try #require(forecast.events.first { $0.key == "budget:all:2026-12" })
+        #expect(reserve.name == "每月預算剩餘預留（2026-12）")
+        #expect(reserve.amount == Money(1100))
+        #expect(reserve.date == CalendarDay(year: 2026, month: 12, day: 31))
+        #expect(reserve.canSettle)
+
+        try stub.reply(status: 200, fixture: "forecast-include-budget.json")
+        _ = try await repository.forecast(scope: .all, includingBudget: false)
+        let plain = try #require(stub.requests.last?.url)
+        #expect(URLComponents(url: plain, resolvingAgainstBaseURL: false)?.queryItems == [URLQueryItem(name: "scope", value: "all")])
+    }
+
+    @Test("購買力試算帶同一個 include_budget(布林，跟 web 一樣)")
+    func purchaseCheckIncludeBudget() async throws {
+        try stub.reply(status: 200, fixture: "forecast-purchase-check-include-budget.json")
+
+        _ = try await repository.checkPurchase(Money(3000), scope: .all, includingBudget: true)
+
+        let body = try #require(stub.requests.first?.httpBody)
+        let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(json["include_budget"] as? Bool == true)
     }
 }

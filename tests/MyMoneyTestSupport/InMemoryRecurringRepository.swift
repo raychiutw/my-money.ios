@@ -20,6 +20,29 @@ public actor InMemoryRecurringRepository: RecurringRepository {
     public private(set) var updatedDrafts: [RecurringItemID: RecurringDraft] = [:]
     public private(set) var deletedIDs: [RecurringItemID] = []
 
+    public struct SettleRequest: Hashable, Sendable {
+        public let id: RecurringItemID
+        public let settled: Bool
+        public let month: CalendarMonth
+
+        public init(id: RecurringItemID, settled: Bool, month: CalendarMonth) {
+            self.id = id
+            self.settled = settled
+            self.month = month
+        }
+    }
+
+    /// 每次標記或取消本期已繳送出的內容;`settlements` 是目前每一項的已繳狀態(沒有就是未繳)。
+    public private(set) var settleRequests: [SettleRequest] = []
+    private var settlements: [RecurringItemID: RecurringSettlement] = [:]
+    private var settleGate: Gate?
+    private var pool: RecurringReservePool?
+
+    /// 準備金池(上游 ADR 0047、0048);沒設是 `nil`(舊的後端)。
+    public func setPool(_ pool: RecurringReservePool?) {
+        self.pool = pool
+    }
+
     /// `items(scope:)` 被呼叫的次數，用來確認有沒有重抓。
     public private(set) var fetchCount = 0
     /// 每次查詢帶的視角，用來確認一律明確帶 `scope`。
@@ -101,7 +124,32 @@ public actor InMemoryRecurringRepository: RecurringRepository {
         func total(_ type: TransactionType) -> Money {
             visible.filter { $0.type == type }.reduce(.zero) { $0 + $1.monthlyAmortization }
         }
-        return RecurringAmortization(monthlyExpense: total(.expense), monthlyIncome: total(.income))
+        var shown: [RecurringItemID: RecurringSettlement] = [:]
+        for item in visible {
+            shown[item.id] = settlements[item.id]
+                ?? RecurringSettlement(isSettled: false, source: nil, settledAmount: .zero, monthlyShare: item.monthlyAmortization)
+        }
+        return RecurringAmortization(monthlyExpense: total(.expense), monthlyIncome: total(.income), settlements: shown, pool: pool)
+    }
+
+    /// 跟後端一樣：標記是手動已繳(本期已繳金額是整期);取消回到未繳。
+    public func setSettled(_ settled: Bool, for item: RecurringItem, month: CalendarMonth) async throws {
+        settleRequests.append(SettleRequest(id: item.id, settled: settled, month: month))
+        if let settleGate { await settleGate.pass() }
+        if let failure { throw failure }
+        settlements[item.id] = settled
+            ? RecurringSettlement(isSettled: true, source: .manual, settledAmount: item.monthlyAmortization, monthlyShare: item.monthlyAmortization)
+            : nil
+    }
+
+    /// 直接設定某一項的已繳狀態(例如記帳自動比對、每週只繳了一部分)。
+    public func setSettlement(_ settlement: RecurringSettlement?, for id: RecurringItemID) {
+        settlements[id] = settlement
+    }
+
+    /// 之後的標記與取消先停在這個 gate。
+    public func holdSettling(at gate: Gate?) {
+        settleGate = gate
     }
 
     public func create(_ draft: RecurringDraft) async throws {

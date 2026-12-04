@@ -112,8 +112,8 @@ extension AccountPicker.Option {
         self.init(id: account.id, name: account.name, subtitle: account.menuSubtitle)
     }
 
-    /// 信用卡扣款還款的扣款帳戶都是銀行存款帳戶，不放副標題。
+    /// 信用卡扣款還款的扣款帳戶都是銀行存款帳戶，不放類型;預留金帳戶標「預留金」(上游 ADR 0048、#377)。
     init(_ bank: BankAccount) {
-        self.init(id: bank.id, name: bank.name, subtitle: nil)
+        self.init(id: bank.id, name: bank.name, subtitle: bank.isReserve ? "預留金" : nil)
     }
 }

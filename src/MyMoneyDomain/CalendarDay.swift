@@ -42,6 +42,12 @@ public struct CalendarDay: Hashable, Comparable, Sendable {
         self.init(year: parts.year!, month: parts.month!, day: parts.day!)
     }
 
+    /// 星期幾，ISO 編號:1 = 週一 … 7 = 週日(同週期收支每週項目的 `day_of_cycle`)。
+    public var isoWeekday: Int {
+        let weekday = Self.taipeiCalendar.component(.weekday, from: startOfDay) // 1 = 週日 … 7 = 週六
+        return (weekday + 5) % 7 + 1
+    }
+
     /// 這一天台灣時間的午夜。
     public var startOfDay: Date {
         Self.taipeiCalendar.date(from: DateComponents(year: year, month: month, day: day))!

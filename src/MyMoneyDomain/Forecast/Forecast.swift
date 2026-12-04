@@ -118,11 +118,23 @@ public struct PurchaseCheck: Hashable, Sendable {
 /// 現金流預測(`/forecast`)。
 public protocol ForecastRepository: Sendable {
     /// 這個視角的 12 個月預測(上游 ADR 0016):起始餘額、預定收支都由後端依視角算好。
-    func forecast(scope: ViewScope) async throws -> CashFlowForecast
+    /// `includingBudget`:納入預算預扣(上游 ADR 0046),後端在每月月底排入預算預留事件。
+    func forecast(scope: ViewScope, includingBudget: Bool) async throws -> CashFlowForecast
 
-    /// 這個視角的購買力試算;公帳視角後端不檢核成員個人的儲蓄目標。
-    func checkPurchase(_ amount: Money, scope: ViewScope) async throws -> PurchaseCheck
+    /// 這個視角的購買力試算;公帳視角後端不檢核成員個人的儲蓄目標。`includingBudget` 跟預測同一個。
+    func checkPurchase(_ amount: Money, scope: ViewScope, includingBudget: Bool) async throws -> PurchaseCheck
 
     /// 標示或取消一筆預測事件的「已繳」(上游 ADR 0018):只豁免這一次排程，下個週期不受影響。
     func setSettled(_ settled: Bool, forEventKey key: String) async throws
+}
+
+extension ForecastRepository {
+    /// 不納入預算預扣(總覽的走勢、預設)。
+    public func forecast(scope: ViewScope) async throws -> CashFlowForecast {
+        try await forecast(scope: scope, includingBudget: false)
+    }
+
+    public func checkPurchase(_ amount: Money, scope: ViewScope) async throws -> PurchaseCheck {
+        try await checkPurchase(amount, scope: scope, includingBudget: false)
+    }
 }

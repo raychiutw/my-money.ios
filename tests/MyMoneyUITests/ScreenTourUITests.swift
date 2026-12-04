@@ -97,8 +97,6 @@ final class ScreenTourUITests: XCTestCase {
         // 統計。
         tour.select(tab: "統計")
         tour.captureScrolling("statistics")
-        // 新增預算額度直接打開編輯(#101),分類在 sheet 的分類格裡選。
-        tour.present(app.buttons["budgets.add"], capturing: "budget-editor")
 
         // 週期收支、儲蓄目標、現金流預測和它們的新增表單:從總覽的功能入口進去(#178;原本在「我的」的規劃分頁)。
         tour.select(tab: "總覽")
@@ -107,6 +105,10 @@ final class ScreenTourUITests: XCTestCase {
         }
         tour.push(app.buttons["home.entry.goals"], capturing: "goals") {
             tour.present(app.buttons["goals.add"], capturing: "goal-editor")
+        }
+        // 預算管理(ADR-0013):點分類列打開設定 sheet,分類在 sheet 的分類格裡選。
+        tour.push(app.buttons["home.entry.budgets"], capturing: "budgets") {
+            tour.present(app.buttons["budgets.row.交通"], capturing: "budget-editor")
         }
         tour.push(app.buttons["home.entry.forecast"], capturing: "forecast")
     }

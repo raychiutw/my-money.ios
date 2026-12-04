@@ -150,18 +150,16 @@ final class OverviewUITests: XCTestCase {
         XCTAssertGreaterThan(a.frame.width, large.windows.firstMatch.frame.width * 0.8, "AX5 入口格沒有用滿寬度")
     }
 
-    /// 超支提示(#117):範例的預算額度餐飲 100、已花 120，所以有一個精簡的提示;點了切到統計 tab 的預算額度。
+    /// 超支提示(#117):範例的預算額度餐飲 100、已花 120，所以有一個精簡的提示(點了到預算管理，見 BudgetsUITests)。
     /// 超支的明細(已花、預算額度)不在總覽。
     @MainActor
-    func testOverBudgetChipOpensStatistics() throws {
+    func testOverBudgetChipIsConcise() throws {
         let app = XCUIApplication.launchUITesting(signedIn: true)
 
         let chip = app.buttons["overview.overBudget"]
         XCTAssertTrue(chip.waitForExistence(timeout: 5), "沒有超支提示")
         XCTAssertEqual(chip.label, "有 1 個分類支出已超出預算", "超支提示沒有念出完整的一句")
         XCTAssertFalse(element(in: app, labelContaining: "已花").exists, "總覽還有已花和預算額度")
-        chip.tap()
-        XCTAssertTrue(app.buttons["statistics.scope"].waitForExistence(timeout: 3), "超支提示沒有切到統計 tab")
     }
 
     /// 帳戶卡(#117、#190):信用卡卡片念成一句話(待繳總額、代墊與私帳、未出帳、繳款日)，橫向捲動;
@@ -175,7 +173,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(ScrollSupport.revealFully(card, in: app), "帳戶卡片沒有信用卡")
         XCTAssertEqual(
             card.label,
-            "iOS 測試信用卡，個人私帳，信用卡待繳總額 15,500 元，代墊 3,000 元，私帳 12,500 元，未出帳 3,500 元，每月 5 日繳款",
+            "iOS 測試信用卡，個人私帳，信用卡待繳總額 15,500 元，代墊 3,000 元，私帳 12,500 元，未出帳 3,500 元，每月 5 日繳款，預設扣款帳戶未設定",
             "信用卡卡片沒有念出待繳總額、代墊與私帳、未出帳與繳款日"
         )
         card.tap()

@@ -49,3 +49,13 @@ struct CalendarDayTests {
         #expect(CalendarDay(year: 2026, month: 8, day: 31) < CalendarDay(year: 2026, month: 9, day: 1))
     }
 }
+
+@Suite("星期幾(ISO:1 = 週一 … 7 = 週日,同週期收支的 day_of_cycle)")
+struct CalendarDayWeekdayTests {
+    @Test("2026-12-07 是週一、2026-12-05 是週六、2026-12-06 是週日")
+    func isoWeekday() {
+        #expect(CalendarDay(year: 2026, month: 12, day: 7).isoWeekday == 1)
+        #expect(CalendarDay(year: 2026, month: 12, day: 5).isoWeekday == 6)
+        #expect(CalendarDay(year: 2026, month: 12, day: 6).isoWeekday == 7)
+    }
+}

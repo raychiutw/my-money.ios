@@ -87,21 +87,74 @@ struct CreditCardDetailTests {
         #expect(StatementRolloverModel.missingStatementDayMessage == "請先設定每月結帳日，才能做出帳作業")
     }
 
-    @Test("設定區塊的預設扣款帳戶(上游 `3d09060`):有綁定而且有名稱才顯示;沒綁定、懸空的綁定、脫敏的他人私卡都沒有")
-    func paymentAccountRow() {
-        func card(id: String?, name: String?, masked: Bool = false) -> CreditCard {
-            CreditCard(
-                id: AccountID("card"), name: "卡", colorHex: "#FFD4A0", billedDebt: Money(100), unbilledDebt: .zero, creditLimit: nil,
-                statementDay: 15, paymentDueDay: 5, isMasked: masked, paymentAccountID: id.map(AccountID.init), paymentAccountName: name
-            )
+    private func card(paymentAccount name: String?, id: String? = "bank", status: PaymentAccountStatus? = nil, masked: Bool = false) -> CreditCard {
+        CreditCard(
+            id: AccountID("card"), name: "卡", colorHex: "#FFD4A0", billedDebt: Money(100), unbilledDebt: .zero, creditLimit: nil,
+            statementDay: 15, paymentDueDay: 5, isMasked: masked, paymentAccountID: id.map(AccountID.init), paymentAccountName: name,
+            paymentAccountStatus: status
+        )
+    }
+
+    @Test("扣款帳戶區塊(上游 `3d09060`、`f8b9cae`):扣款活存帳戶、存款餘額、本期已出帳待扣;充足時寫「餘額充足」")
+    func paymentAccountSufficient() {
+        let status = PaymentAccountStatus(balance: Money(94300), isJointFund: false, boundCardCount: 1, boundBilledTotal: Money(16380))
+        let model = detail(card(paymentAccount: "iOS 測試存款", status: status))
+
+        #expect(model.paymentAccountRows == [
+            CardDetailRow("預設扣款帳戶", "iOS 測試存款"), CardDetailRow("存款餘額", "$94,300"), CardDetailRow("本期已出帳待扣", "$16,380"),
+        ])
+        #expect(model.paymentAccountNote == CardNote(text: "餘額充足"))
+        #expect(!model.showsSetPaymentAccount)
+    }
+
+    @Test("扣款帳戶綁了多張卡:寫共綁定張數與合計已出帳;存款不足時警示並寫差額")
+    func paymentAccountInsufficientSharedBank() {
+        let status = PaymentAccountStatus(balance: Money(6900), isJointFund: true, boundCardCount: 2, boundBilledTotal: Money(29380))
+        let model = detail(card(paymentAccount: "iOS 家庭共同基金", status: status))
+
+        #expect(model.paymentAccountRows.last == CardDetailRow("共綁定 2 張卡・合計已出帳", "$29,380"))
+        #expect(model.paymentAccountNote == CardNote(text: "存款不足（差額 $22,480）", isWarning: true))
+    }
+
+    @Test("扣款帳戶沒有已出帳待扣款:寫「目前無已出帳待扣款」;看不到餘額(他人私帳活存帳戶)只有名稱")
+    func paymentAccountWithoutVerdict() {
+        let nothing = PaymentAccountStatus(balance: Money(500), isJointFund: false, boundCardCount: 1, boundBilledTotal: .zero)
+        #expect(detail(card(paymentAccount: "iOS 測試存款", status: nothing)).paymentAccountNote == CardNote(text: "目前無已出帳待扣款"))
+
+        let hidden = detail(card(paymentAccount: "小美的存款"))
+        #expect(hidden.paymentAccountRows == [CardDetailRow("預設扣款帳戶", "小美的存款")])
+        #expect(hidden.paymentAccountNote == nil)
+    }
+
+    @Test("沒設定扣款帳戶(或綁定的活存帳戶已刪除):寫「未設定」,有編輯權限的人多「設定扣款帳戶」")
+    func paymentAccountUnset() {
+        for unset in [card(paymentAccount: nil, id: nil), card(paymentAccount: nil, id: "deleted")] {
+            let model = detail(unset)
+            #expect(model.paymentAccountRows == [CardDetailRow("預設扣款帳戶", "未設定")])
+            #expect(model.paymentAccountNote == nil)
+            #expect(model.showsSetPaymentAccount)
         }
 
-        let row = detail(card(id: "bank", name: "iOS 測試存款")).paymentAccountRow
-        #expect(row?.title == "預設扣款帳戶")
-        #expect(row?.value == "iOS 測試存款")
-        #expect(detail(card(id: nil, name: nil)).paymentAccountRow == nil)
-        #expect(detail(card(id: "deleted", name: nil)).paymentAccountRow == nil, "懸空的綁定當作沒綁定")
-        #expect(detail(card(id: "bank", name: "別人的存款", masked: true)).paymentAccountRow == nil, "他人私卡的綁定是對方的私人設定")
+        // 家庭信用卡只有建立者或家庭管理員能編輯;一般成員看得到但不能設定。
+        let jointCard = CreditCard(
+            id: AccountID("card"), name: "家庭卡", colorHex: "#FFD4A0", billedDebt: Money(100), unbilledDebt: .zero, creditLimit: nil,
+            statementDay: 15, paymentDueDay: 5, isJointFund: true, ownerID: UserID("creator")
+        )
+        let readOnly = CreditCardDetailModel(
+            card: jointCard, bankAccounts: [], loadedVersion: dataVersion.value, scope: .household,
+            repository: InMemoryAccountRepository.sample(), dataVersion: dataVersion,
+            permissions: PermissionsModel(userID: UserID("me"), role: .member), today: { today }
+        )
+        #expect(!readOnly.canEdit)
+        #expect(!readOnly.showsSetPaymentAccount, "沒有編輯權限的人只看到「未設定」")
+    }
+
+    @Test("他人脫敏的私卡沒有扣款帳戶區塊(綁定是對方的私人設定)")
+    func maskedCardHasNoPaymentAccount() {
+        let model = detail(card(paymentAccount: "別人的存款", masked: true))
+        #expect(model.paymentAccountRows.isEmpty)
+        #expect(model.paymentAccountNote == nil)
+        #expect(!model.showsSetPaymentAccount)
     }
 
     @Test("出帳作業的預覽 sheet:確認後送出，資料版本遞增;載入的是這張卡的預覽")

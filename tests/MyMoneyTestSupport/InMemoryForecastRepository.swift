@@ -22,6 +22,9 @@ public actor InMemoryForecastRepository: ForecastRepository {
     public private(set) var checkedScopes: [ViewScope] = []
     /// 每次查詢預測帶的視角。
     public private(set) var requestedScopes: [ViewScope] = []
+    /// 每次查詢預測、試算帶的「納入預算預扣」。
+    public private(set) var requestedBudgetFlags: [Bool] = []
+    public private(set) var checkedBudgetFlags: [Bool] = []
     /// 每次勾選或取消已繳送出的內容，用來確認請求;`settledKeys` 是目前已繳的事件。
     public private(set) var settleRequests: [(key: String, settled: Bool)] = []
     public private(set) var settledKeys: Set<String> = []
@@ -158,10 +161,11 @@ public actor InMemoryForecastRepository: ForecastRepository {
         }
     }
 
-    public func forecast(scope: ViewScope) async throws -> CashFlowForecast {
+    public func forecast(scope: ViewScope, includingBudget: Bool) async throws -> CashFlowForecast {
         if let loadDelay { try await Task.sleep(for: loadDelay) }
         fetchCount += 1
         requestedScopes.append(scope)
+        requestedBudgetFlags.append(includingBudget)
         await gate?.pass()
         if gate != nil { try Task.checkCancellation() }
         if let failure { throw failure }
@@ -169,10 +173,11 @@ public actor InMemoryForecastRepository: ForecastRepository {
         return stored[scope] ?? stored[.all]!
     }
 
-    public func checkPurchase(_ amount: Money, scope: ViewScope) async throws -> PurchaseCheck {
+    public func checkPurchase(_ amount: Money, scope: ViewScope, includingBudget: Bool) async throws -> PurchaseCheck {
         if let failure { throw failure }
         checkedAmounts.append(amount)
         checkedScopes.append(scope)
+        checkedBudgetFlags.append(includingBudget)
         return check(amount, scope)
     }
 

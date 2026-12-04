@@ -23,7 +23,8 @@ struct MainTabView: View {
             Tab("總覽", systemImage: "house", value: .overview) {
                 OverviewScreen(
                     model: screens.overview, quickEntry: screens.quickEntry, transactions: screens.transactions,
-                    recurring: screens.recurring, goals: screens.goals, forecast: screens.forecast
+                    recurring: screens.recurring, goals: screens.goals, forecast: screens.forecast,
+                    budgets: screens.budgets
                 ) { selection = $0 }
                     .tint(.primary)
                     .readableContentWidth()

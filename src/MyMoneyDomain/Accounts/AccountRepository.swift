@@ -32,6 +32,9 @@ public protocol AccountRepository: Sendable {
     /// 並記錄這次出帳作業的時間點。回傳後端的訊息。
     func rollOverStatement(_ id: AccountID, deferring: Set<TransactionID>) async throws -> String
 
+    /// 校準未出帳預覽(上游 `8ff5179`):後端的唯讀試算，確認後才呼叫 `reconcileUnbilled`。
+    func reconcilePreview(_ id: AccountID) async throws -> ReconcilePreview
+
     /// 信用卡未出帳自動校準(後端 `b5cbe09`,`da82a11` 改了算法):把未出帳款覆寫成上一次結帳日出帳作業之後的消費合計，
     /// 扣掉同一段期間的刷退和還款。回傳後端的訊息。
     func reconcileUnbilled(_ id: AccountID) async throws -> String

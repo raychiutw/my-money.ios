@@ -134,12 +134,17 @@ struct MalformedResponseTranslationTests {
 
     // MARK: 不認得的列舉值(#232)
 
-    @Test("預測事件的收支類型不認得")
+    @Test("預測事件的收支類型不認得:只略過那一筆,其餘事件照常(#370:清單逐筆容錯;累計結餘與摘要都是後端的值,少一筆不會算錯)")
     func forecastEventType() async throws {
+        try stub.reply(status: 200, fixture: "forecast.json")
+        let intact = try await LiveForecastRepository(client: client).forecast(scope: .all)
+
         try reply("forecast.json", replacing: "\"type\":\"expense\"", with: "\"type\":\"refund\"", all: true)
-        await #expect(throws: RepositoryError.unreadableResponse) {
-            try await LiveForecastRepository(client: client).forecast(scope: .all)
-        }
+        let forecast = try await LiveForecastRepository(client: client).forecast(scope: .all)
+
+        try #require(intact.events.contains { $0.type == .expense } && intact.events.contains { $0.type == .income })
+        #expect(forecast.events == intact.events.filter { $0.type == .income }, "支出事件都變成看不懂的類型,只剩收入")
+        #expect(forecast.dailyBalances == intact.dailyBalances)
     }
 
     @Test("購買力試算的判定不認得")
@@ -166,20 +171,18 @@ struct MalformedResponseTranslationTests {
         }
     }
 
-    @Test("週期收支的收支類型不認得")
+    @Test("週期收支的收支類型不認得:只略過那一筆，其餘照常")
     func recurringType() async throws {
-        try reply("recurring-list.json", replacing: "\"type\":\"expense\"", with: "\"type\":\"gift\"", all: true)
-        await #expect(throws: RepositoryError.unreadableResponse) {
-            _ = try await LiveRecurringRepository(client: client).items(scope: .all)
-        }
+        try reply("recurring-list.json", replacing: "\"type\":\"income\"", with: "\"type\":\"gift\"")
+        let items = try await LiveRecurringRepository(client: client).items(scope: .all)
+        #expect(items.map(\.name) == ["房租", "年繳保費"])
     }
 
-    @Test("週期收支的週期不認得")
+    @Test("週期收支的週期不認得:只略過那一筆，其餘照常(家人在別的 client 用了新的週期，不能讓整頁失敗)")
     func recurringCycle() async throws {
-        try reply("recurring-list.json", replacing: "\"cycle\":\"monthly\"", with: "\"cycle\":\"weekly\"", all: true)
-        await #expect(throws: RepositoryError.unreadableResponse) {
-            _ = try await LiveRecurringRepository(client: client).items(scope: .all)
-        }
+        try reply("recurring-list.json", replacing: "\"cycle\":\"annual\"", with: "\"cycle\":\"fortnightly\"")
+        let items = try await LiveRecurringRepository(client: client).items(scope: .all)
+        #expect(items.map(\.name) == ["房租", "薪水"])
     }
 
     @Test("收支類型不認得(收支明細、每月統計)")

@@ -154,6 +154,56 @@ struct RecurringEditorTests {
         #expect(editor.errorMessage == "請輸入有效的每期金額")
     }
 
+    // MARK: 每週(上游 `e4555a7`)
+
+    @Test("週期選項最前面是「每週」,跟 web 的順序一樣")
+    func weeklyIsFirstCycle() {
+        #expect(RecurringCycle.allCases.first == .weekly)
+        #expect(RecurringCycle.weekly.pickerLabel == "每週")
+    }
+
+    @Test("切到每週:沒有月份欄位;日期改成星期幾(扣款星期／入帳星期),超出 1～7 的重設為週一")
+    func switchingToWeekly() async {
+        let editor = await adding()
+        editor.dayOfCycle = 25
+        editor.cycle = .weekly
+
+        #expect(editor.monthOptions.isEmpty)
+        #expect(editor.dayOfCycle == 1)
+        #expect(editor.dayTitle == "扣款星期")
+        #expect(editor.dayOptions.map(\.title) == ["每週一", "每週二", "每週三", "每週四", "每週五", "每週六", "每週日"])
+        editor.type = .income
+        #expect(editor.dayTitle == "入帳星期")
+    }
+
+    @Test("在 1～7 之內切到每週保留原日期;從每週切回每月保留;每月的日期選項是 1～31 號")
+    func weeklyKeepsDayInRange() async {
+        let editor = await adding()
+        editor.dayOfCycle = 5
+        editor.cycle = .weekly
+        #expect(editor.dayOfCycle == 5)
+        editor.cycle = .monthly
+        #expect(editor.dayOfCycle == 5)
+        #expect(editor.dayTitle == "扣款日")
+        #expect(editor.dayOptions.count == 31)
+        #expect(editor.dayOptions.first?.title == "1 號")
+    }
+
+    @Test("儲存每週項目:送 cycle weekly、星期幾、月份 1")
+    func saveWeekly() async {
+        let editor = await adding()
+        editor.name = "早餐"
+        editor.amountText = "700"
+        editor.cycle = .weekly
+        editor.dayOfCycle = 5
+
+        #expect(await editor.save())
+
+        #expect(await repository.createdDrafts == [RecurringDraft(
+            name: "早餐", type: .expense, amount: Money(700), cycle: .weekly, dayOfCycle: 5, monthOfCycle: 1, accountID: nil
+        )])
+    }
+
     @Test("新增成功後資料版本遞增;可以不指定關聯帳戶")
     func createWithoutAccount() async {
         let editor = await adding()

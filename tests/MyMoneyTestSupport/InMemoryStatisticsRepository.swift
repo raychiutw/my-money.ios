@@ -25,29 +25,58 @@ public actor InMemoryStatisticsRepository: StatisticsRepository {
     public struct MonthlyQuery: Hashable, Sendable {
         public let year: Int
         public let scope: ViewScope
+        /// 有沒有排除系統移轉分類(上游 `5414244`)。
+        public let excludingSystemCategories: Bool
 
-        public init(year: Int, scope: ViewScope) {
+        public init(year: Int, scope: ViewScope, excludingSystemCategories: Bool = false) {
             self.year = year
+            self.scope = scope
+            self.excludingSystemCategories = excludingSystemCategories
+        }
+    }
+
+    public struct BudgetQuery: Hashable, Sendable {
+        public let month: CalendarMonth
+        public let scope: ViewScope
+
+        public init(month: CalendarMonth, scope: ViewScope) {
+            self.month = month
             self.scope = scope
         }
     }
 
     public struct SetBudget: Hashable, Sendable {
-        public let category: TransactionCategory
+        public let target: BudgetTarget
         public let amount: Money
-        public let month: CalendarMonth
+        public let isShared: Bool
 
-        public init(category: TransactionCategory, amount: Money, month: CalendarMonth) {
-            self.category = category
+        public init(target: BudgetTarget, amount: Money, isShared: Bool) {
+            self.target = target
             self.amount = amount
-            self.month = month
+            self.isShared = isShared
+        }
+    }
+
+    public struct ClearedBudget: Hashable, Sendable {
+        public let target: BudgetTarget
+        public let isShared: Bool
+
+        public init(target: BudgetTarget, isShared: Bool) {
+            self.target = target
+            self.isShared = isShared
         }
     }
 
     private let expensesByScope: [ViewScope: [CategoryExpense]]
     private let summaries: [MonthlySummary]
     private let shares: [HouseholdShare]
-    private var storedBudgets: [Budget]
+    /// 兩層的常駐預算(上游 ADR 0046):私帳與公帳各一份，分類或每月總預算。
+    private var personalBudgets: [BudgetTarget: Money] = [:]
+    private var sharedBudgets: [BudgetTarget: Money] = [:]
+    /// 建構時指定的已花(覆蓋依分類支出算的值)。
+    private var spentOverrides: [TransactionCategory: Money] = [:]
+    /// 送出期間停住(畫面 model 測試觀察「設定中」的狀態)。
+    private var setGate: Gate?
     private var failure: RepositoryError?
     /// 只讓家庭的公帳代墊統計失敗(總覽的「家庭」入口獨立失敗，#178);其他查詢照常。
     private var sharesFailure: RepositoryError?
@@ -57,20 +86,31 @@ public actor InMemoryStatisticsRepository: StatisticsRepository {
     public private(set) var categoryQueries: [CategoryQuery] = []
     public private(set) var monthlyQueries: [MonthlyQuery] = []
     public private(set) var shareQueries: [CalendarMonth] = []
-    public private(set) var budgetQueries: [CalendarMonth] = []
+    public private(set) var budgetQueries: [BudgetQuery] = []
     public private(set) var setBudgets: [SetBudget] = []
+    public private(set) var clearedBudgets: [ClearedBudget] = []
 
     public init(
         expensesByScope: [ViewScope: [CategoryExpense]],
         summaries: [MonthlySummary],
         shares: [HouseholdShare],
         budgets: [Budget],
+        sharedBudgets: [Budget] = [],
+        personalMonthlyTotal: Money? = nil,
         transactions: InMemoryTransactionRepository? = nil
     ) {
         self.expensesByScope = expensesByScope
         self.summaries = summaries
         self.shares = shares
-        storedBudgets = budgets
+        for budget in budgets {
+            personalBudgets[.category(budget.category)] = budget.amount
+            spentOverrides[budget.category] = budget.spent
+        }
+        for budget in sharedBudgets {
+            self.sharedBudgets[.category(budget.category)] = budget.amount
+            spentOverrides[budget.category] = budget.spent
+        }
+        if let personalMonthlyTotal { personalBudgets[.monthlyTotal] = personalMonthlyTotal }
         self.transactions = transactions
     }
 
@@ -80,7 +120,7 @@ public actor InMemoryStatisticsRepository: StatisticsRepository {
     }
 
     /// 截圖巡覽用(`-uiTestingManyCategories`):15 種支出分類有支出，圓餅圖才看得到「最多 8 塊、其餘併成灰色」(#100)。
-    /// 留一種(寵物毛孩)沒有支出，「新增預算額度」才還有分類可以新增(全部都列出時按鈕不顯示)。
+    /// 留一種(寵物毛孩)沒有支出。
     /// 金額由大到小，交錯有專屬色與沒有專屬色的分類;其他跟 `sample` 一樣。
     public static func sampleWithEveryCategoryForToday(transactions: InMemoryTransactionRepository) -> InMemoryStatisticsRepository {
         sampleWithEveryCategory(month: CalendarMonth(CalendarDay.today()), transactions: transactions)
@@ -131,9 +171,10 @@ public actor InMemoryStatisticsRepository: StatisticsRepository {
         return expensesByScope[scope] ?? []
     }
 
-    public func monthlySummaries(year: Int, scope: ViewScope) async throws -> [MonthlySummary] {
+    /// 排除系統分類是後端的規則，這裡不模擬，只記下查詢。
+    public func monthlySummaries(year: Int, scope: ViewScope, excludingSystemCategories: Bool) async throws -> [MonthlySummary] {
         if let loadDelay { try await Task.sleep(for: loadDelay) }
-        monthlyQueries.append(MonthlyQuery(year: year, scope: scope))
+        monthlyQueries.append(MonthlyQuery(year: year, scope: scope, excludingSystemCategories: excludingSystemCategories))
         if let failure { throw failure }
         if let transactions { return await transactions.monthlySummaries(year: year) }
         return summaries.filter { $0.month.year == year }
@@ -146,20 +187,57 @@ public actor InMemoryStatisticsRepository: StatisticsRepository {
         return shares
     }
 
-    public func budgets(month: CalendarMonth) async throws -> [Budget] {
-        budgetQueries.append(month)
+    /// 跟後端一樣依視角組合兩層(上游 ADR 0046,測試用的替身):公帳視角只看公帳層、私帳視角只看私帳層、全部是兩層相加;
+    /// 已花用建構時指定的值，沒有就用這個視角的分類支出;有效總預算是手動總預算與分類合計取大者。
+    public func budgets(month: CalendarMonth, scope: ViewScope) async throws -> BudgetOverview {
+        if let loadDelay { try await Task.sleep(for: loadDelay) }
+        budgetQueries.append(BudgetQuery(month: month, scope: scope))
         if let failure { throw failure }
-        return storedBudgets
+        func amount(_ target: BudgetTarget) -> (personal: Money, shared: Money, total: Money) {
+            let personal = scope == .household ? .zero : personalBudgets[target] ?? .zero
+            let shared = scope == .personal ? .zero : sharedBudgets[target] ?? .zero
+            return (personalBudgets[target] ?? .zero, sharedBudgets[target] ?? .zero, personal + shared)
+        }
+        let spending = expensesByScope[scope] ?? []
+        let budgets = TransactionCategory.expenseCategories.compactMap { category -> Budget? in
+            let layers = amount(.category(category))
+            guard layers.total > .zero else { return nil }
+            let spent = spentOverrides[category] ?? spending.first { $0.category == category }?.total ?? .zero
+            return Budget(
+                category: category, amount: layers.total, spent: spent, isOver: spent > layers.total,
+                personalAmount: layers.personal, sharedAmount: layers.shared
+            )
+        }
+        let total = amount(.monthlyTotal)
+        let categorySum = budgets.reduce(Money.zero) { $0 + $1.amount }
+        let effective = max(total.total, categorySum)
+        let spent = spending.reduce(Money.zero) { $0 + $1.total }
+        return BudgetOverview(budgets: budgets, summary: BudgetSummary(
+            manualTotal: total.total, personalManualTotal: total.personal, sharedManualTotal: total.shared,
+            categoryBudgetSum: categorySum, effectiveTotal: effective, totalSpent: spent,
+            remaining: max(.zero, effective - spent), isOver: effective > .zero && spent > effective
+        ))
     }
 
-    /// 跟後端一樣新增或調整;已花用個人視角的分類支出(測試用的替身)。
-    public func setBudget(_ amount: Money, for category: TransactionCategory, month: CalendarMonth) async throws {
+    /// 跟後端一樣新增或調整這一層的常駐預算。
+    public func setBudget(_ amount: Money, for target: BudgetTarget, isShared: Bool) async throws {
+        if let setGate { await setGate.pass() }
         if let failure { throw failure }
-        setBudgets.append(SetBudget(category: category, amount: amount, month: month))
-        let spent = expensesByScope[.personal]?.first { $0.category == category }?.total ?? .zero
-        let budget = Budget(category: category, amount: amount, spent: spent, isOver: amount < spent)
-        storedBudgets.removeAll { $0.category == category }
-        storedBudgets.append(budget)
+        setBudgets.append(SetBudget(target: target, amount: amount, isShared: isShared))
+        if isShared { sharedBudgets[target] = amount } else { personalBudgets[target] = amount }
+        if case .category(let category) = target { spentOverrides[category] = nil }
+    }
+
+    public func clearBudget(_ target: BudgetTarget, isShared: Bool) async throws {
+        if let setGate { await setGate.pass() }
+        if let failure { throw failure }
+        clearedBudgets.append(ClearedBudget(target: target, isShared: isShared))
+        if isShared { sharedBudgets[target] = nil } else { personalBudgets[target] = nil }
+    }
+
+    /// 之後的設定與清除先停在這個 gate。
+    public func holdBudgetChanges(at gate: Gate?) {
+        setGate = gate
     }
 
     /// 之後的請求都以這個錯誤失敗。

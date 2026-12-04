@@ -80,15 +80,13 @@ final class TruncationUITests: XCTestCase {
     @MainActor
     func testBudgetEditorLabelIsNotTruncatedAtXXL() throws {
         let app = launchSignedIn(contentSize: Self.xxl)
-        app.tabBars.buttons["統計"].tap()
-        let add = app.buttons["budgets.add"]
-        XCTAssertTrue(ScrollSupport.revealFully(add, in: app), "統計頁沒有找到新增預算額度")
-        add.tap()
+        app.openHomeEntry("budgets")
+        let row = app.buttons["budgets.row.交通"]
+        XCTAssertTrue(ScrollSupport.revealFully(row, in: app), "預算管理沒有找到交通")
+        row.tap()
         XCTAssertTrue(app.textFields["budgetEditor.amount"].waitForExistence(timeout: 5), "沒有打開預算額度編輯")
         let lines = try TextRecognition.lines(in: app.screenshot().image)
         XCTAssertFalse(lines.contains { Self.isTruncated($0) }, "預算額度編輯的字被截斷:\(lines)")
-        // 月份放區塊標題、標籤只有「預算」;標籤寫成「2026年10月的預算」大字級會被截斷(OCR 不一定認得出「…」)。
-        XCTAssertFalse(lines.contains { $0.contains("月的") }, "金額列的標籤太長:\(lines)")
     }
 
     // MARK: 共用

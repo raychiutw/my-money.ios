@@ -201,3 +201,26 @@ extension ForecastUITests {
         }
     }
 }
+
+/// 納入預算預扣(上游 ADR 0046、#375):查詢區間一節的系統開關，預設關閉;打開後狀態留著(記在 UserDefaults)。
+extension ForecastUITests {
+    @MainActor
+    func testIncludeBudgetToggle() throws {
+        let app = XCUIApplication.launchUITesting(signedIn: true)
+        app.openHomeEntry("forecast")
+        let toggle = app.switches["forecast.includeBudget"]
+        XCTAssertTrue(ScrollSupport.revealFully(toggle, in: app), "預測頁沒有「納入預算預扣」開關")
+        XCTAssertEqual(toggle.label, "納入預算預扣")
+        let initial = toggle.value as? String
+        toggle.switches.firstMatch.tap()
+        // 切換後預測重新載入，等新的值出現、開關又能點了再還原。
+        let changed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value != %@ AND hittable == true", initial ?? ""), object: toggle
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [changed], timeout: 10), .completed, "點了開關沒有切換")
+        // 還原，免得影響同一台模擬器的其他測試。
+        toggle.switches.firstMatch.tap()
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", initial ?? ""), object: toggle)
+        XCTAssertEqual(XCTWaiter().wait(for: [restored], timeout: 10), .completed, "沒有還原")
+    }
+}

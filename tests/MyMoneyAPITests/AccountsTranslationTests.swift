@@ -125,6 +125,45 @@ struct AccountsTranslationTests {
         #expect(dangling.paymentAccountName == nil)
     }
 
+    @Test("扣款帳戶資訊(上游 `f8b9cae`):綁定一張卡時解出存款餘額、歸屬、綁定張數與合計已出帳")
+    func paymentAccountStatusSingle() async throws {
+        let cards = try await creditCards("accounts-list-payment-single.json")
+
+        let bound = try #require(cards.first { $0.name == "iOS 測試信用卡" })
+        #expect(bound.paymentAccountStatus == PaymentAccountStatus(
+            balance: Money(94300), isJointFund: false, boundCardCount: 1, boundBilledTotal: Money(16380)
+        ))
+        let unbound = try #require(cards.first { $0.name == "iOS 測試小額卡" })
+        #expect(unbound.paymentAccountStatus == nil, "沒綁定時四個欄位都是 null")
+    }
+
+    @Test("扣款帳戶資訊:兩張卡綁同一個活存帳戶,張數與合計已出帳是這個帳戶綁定的所有卡")
+    func paymentAccountStatusSharedBank() async throws {
+        let cards = try await creditCards("accounts-list-payment-shared-bank.json")
+
+        #expect(cards.count == 2)
+        #expect(cards.allSatisfy { $0.paymentAccountStatus?.boundCardCount == 2 })
+        #expect(cards.allSatisfy { $0.paymentAccountStatus?.boundBilledTotal == Money(29380) })
+    }
+
+    @Test("扣款帳戶資訊:綁家庭共同基金時歸屬是家庭,餘額不足以扣合計已出帳時有差額")
+    func paymentAccountStatusInsufficient() async throws {
+        let cards = try await creditCards("accounts-list-payment-insufficient.json")
+
+        let status = try #require(cards.first?.paymentAccountStatus)
+        #expect(status.isJointFund)
+        #expect(status.balance == Money(6900))
+        #expect(status.shortfall == Money(22480))
+    }
+
+    @Test("扣款帳戶資訊:後端給 null(沒綁定,或綁的是他人私帳活存帳戶)時沒有資訊")
+    func paymentAccountStatusNull() async throws {
+        let cards = try await creditCards("accounts-list-payment-unset.json")
+
+        #expect(!cards.isEmpty)
+        #expect(cards.allSatisfy { $0.paymentAccountStatus == nil })
+    }
+
     @Test("帳戶檢視範圍：家庭共同基金帶 scope=household,只回傳歸屬家庭共同基金的帳戶")
     func householdScopeListsJointAccounts() async throws {
         try stub.reply(status: 200, fixture: "accounts-list-household.json")
@@ -617,6 +656,37 @@ struct AccountsTranslationTests {
             monthlySavingsReserve: Money(0),
             disposableCash: Money(21500)
         ))
+    }
+
+    @Test("GET /accounts/balance 的新組成(上游 ADR 0046～0048):預留金、本月待預留週期支出、本月預算與剩餘預算")
+    func balanceSummaryDecodesDisposableComposition() async throws {
+        try stub.reply(status: 200, fixture: "accounts-balance-reserve-all.json")
+
+        let summary = try await repository.balanceSummary()
+
+        #expect(summary.bankBalanceTotal == Money(101200))
+        #expect(summary.mainBankBalanceTotal == Money(101200))
+        #expect(summary.reserveBalanceTotal == .zero)
+        #expect(summary.monthlyAmortization == Money(14000))
+        #expect(summary.recurringReserveThisMonth == Money(24000))
+        #expect(summary.monthlySavingsReserve == Money(5000))
+        #expect(summary.monthlyBudget == Money(1100))
+        #expect(summary.monthSpent == .zero)
+        #expect(summary.remainingBudget == Money(1100))
+        #expect(summary.availableBalance == Money(73570))
+        #expect(summary.disposableCash == Money(43470), "73,570 − 0 − 24,000 − 5,000 − 1,100,後端算好")
+    }
+
+    @Test("舊的回應沒有新組成的欄位：沒有預留金與預算，本月待預留就是每月平均")
+    func balanceSummaryLegacyComposition() async throws {
+        try stub.reply(status: 200, fixture: "accounts-balance-with-cash.json")
+
+        let summary = try await repository.balanceSummary()
+
+        #expect(summary.reserveBalanceTotal == .zero)
+        #expect(summary.mainBankBalanceTotal == summary.bankBalanceTotal)
+        #expect(summary.recurringReserveThisMonth == summary.monthlyAmortization)
+        #expect(summary.remainingBudget == .zero)
     }
 
     @Test("GET /accounts/balance 的 cashTotal 是現金總額，淨可用餘額由後端算好(含現金)")

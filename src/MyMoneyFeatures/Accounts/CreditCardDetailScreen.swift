@@ -13,7 +13,7 @@ struct CreditCardDetailScreen: View {
     @State private var editor: AccountEditorModel?
     @State private var rollover: StatementRolloverModel?
     @State private var isAskingForStatementDay = false
-    @State private var isConfirmingReconcile = false
+    @State private var reconcile: ReconcilePreviewModel?
     @State private var isConfirmingDeletion = false
     @Environment(\.dismiss) private var dismiss
 
@@ -25,6 +25,7 @@ struct CreditCardDetailScreen: View {
         List {
             feesSection
             settingsSection
+            paymentAccountSection
         }
         .navigationTitle(model.card.name)
         .inlineNavigationTitle()
@@ -34,7 +35,7 @@ struct CreditCardDetailScreen: View {
             if !model.menuItems.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        AccountMenuButtons(items: model.menuItems, isReconciling: model.isReconciling, perform: perform)
+                        AccountMenuButtons(items: model.menuItems, perform: perform)
                     } label: {
                         Image(systemName: "ellipsis")
                     }
@@ -61,11 +62,8 @@ struct CreditCardDetailScreen: View {
         .sheet(item: $rollover) { rollover in
             StatementRolloverView(model: rollover) { message in model.noticeMessage = message }
         }
-        .alert("校準未出帳", isPresented: $isConfirmingReconcile) {
-            Button("校準") { Task { await model.reconcile() } }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text(model.reconcileConfirmation)
+        .sheet(item: $reconcile) { reconcile in
+            ReconcilePreviewView(model: reconcile) { message in model.noticeMessage = message }
         }
         .alert("刪除資產帳戶", isPresented: $isConfirmingDeletion) {
             Button("刪除", role: .destructive) { Task { await model.delete() } }
@@ -109,12 +107,30 @@ struct CreditCardDetailScreen: View {
             }
             LabeledContent("結帳日", value: Self.monthlyDay(card.statementDay))
             LabeledContent("繳款日", value: Self.monthlyDay(card.paymentDueDay))
-            if let row = model.paymentAccountRow {
-                LabeledContent(row.title, value: row.value)
-                    .accessibilityIdentifier("cardDetail.paymentAccount")
-            }
         }
         .monospacedDigit()
+    }
+
+    /// 預設扣款帳戶(上游 `f8b9cae`):名稱、存款餘額、綁定卡的已出帳合計與充足度;脫敏的他人私卡沒有這個區塊。
+    @ViewBuilder
+    private var paymentAccountSection: some View {
+        if !model.paymentAccountRows.isEmpty {
+            Section("扣款帳戶") {
+                ForEach(model.paymentAccountRows) { row in
+                    LabeledContent(row.title, value: row.value)
+                }
+                if let note = model.paymentAccountNote {
+                    Label(note.text, systemImage: note.isWarning ? "exclamationmark.circle" : "checkmark.circle")
+                        .foregroundStyle(note.isWarning ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
+                        .accessibilityIdentifier("cardDetail.paymentAccountStatus")
+                }
+                if model.showsSetPaymentAccount {
+                    Button("設定扣款帳戶") { editor = model.makeEditor() }
+                        .accessibilityIdentifier("cardDetail.setPaymentAccount")
+                }
+            }
+            .monospacedDigit()
+        }
     }
 
     /// 例如「每月 15 日」;沒有設定時是「未設定」。
@@ -125,6 +141,7 @@ struct CreditCardDetailScreen: View {
     /// ⋯ 選單的每個項目要做的事。
     private func perform(_ item: AccountMenuItem) {
         switch item {
+        case .addReserve, .transferToReserve: break
         case .pay(let preset):
             payment = model.makePayment(preset)
         case .rollover:
@@ -134,7 +151,7 @@ struct CreditCardDetailScreen: View {
                 rollover = model.makeStatementRollover()
             }
         case .reconcile:
-            isConfirmingReconcile = true
+            reconcile = model.makeReconcilePreview()
         case .edit:
             editor = model.makeEditor()
         case .delete:

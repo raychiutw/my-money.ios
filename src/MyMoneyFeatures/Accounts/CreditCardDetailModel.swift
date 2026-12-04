@@ -109,11 +109,32 @@ public final class CreditCardDetailModel: Alerting {
             ]
     }
 
-    /// 「設定」區塊的預設扣款帳戶(上游 `3d09060`):有綁定而且後端給得出名稱時才有;沒綁定、懸空的綁定(活存帳戶已刪除)、
-    /// 脫敏的他人私卡(綁定是對方的私人設定)都沒有。
-    public var paymentAccountRow: CardDetailRow? {
-        guard !isMasked, let name = card.paymentAccountName else { return nil }
-        return CardDetailRow(Terms.defaultPaymentAccount, name)
+    /// 「扣款帳戶」區塊的各列(上游 `3d09060`、`f8b9cae`):扣款活存帳戶的名稱，看得到餘額時多存款餘額與綁定卡的已出帳合計
+    /// (綁超過一張寫共綁定張數)。沒綁定、懸空的綁定(活存帳戶已刪除)寫「未設定」;脫敏的他人私卡(綁定是對方的
+    /// 私人設定)沒有這個區塊。
+    public var paymentAccountRows: [CardDetailRow] {
+        guard !isMasked else { return [] }
+        guard let name = card.paymentAccountName else { return [CardDetailRow(Terms.defaultPaymentAccount, "未設定")] }
+        guard let status = card.paymentAccountStatus else { return [CardDetailRow(Terms.defaultPaymentAccount, name)] }
+        let billedTitle = status.boundCardCount > 1 ? "共綁定 \(status.boundCardCount) 張卡・合計已出帳" : "本期已出帳待扣"
+        return [
+            CardDetailRow(Terms.defaultPaymentAccount, name),
+            CardDetailRow("存款餘額", status.balance.formatted()),
+            CardDetailRow(billedTitle, status.boundBilledTotal.formatted()),
+        ]
+    }
+
+    /// 「扣款帳戶」區塊的充足度:充足、存款不足(警示，寫差額)、沒有已出帳待扣款;看不到餘額時沒有。
+    public var paymentAccountNote: CardNote? {
+        guard !isMasked, card.paymentAccountName != nil, let status = card.paymentAccountStatus else { return nil }
+        guard status.hasBilledDebt else { return CardNote(text: "目前無已出帳待扣款") }
+        if let shortfall = status.shortfall { return CardNote(text: "存款不足（差額 \(shortfall.formatted())）", isWarning: true) }
+        return CardNote(text: "餘額充足")
+    }
+
+    /// 沒設定扣款帳戶時，有編輯權限的人多一個「設定扣款帳戶」,直接打開編輯。
+    public var showsSetPaymentAccount: Bool {
+        !isMasked && card.paymentAccountName == nil && canEdit
     }
 
     /// 「設定」區塊的信用額度與剩餘額度;脫敏的卡不顯示(他人的額度不揭露)。
@@ -159,17 +180,10 @@ public final class CreditCardDetailModel: Alerting {
         StatementRolloverModel(card: card, repository: repository, dataVersion: dataVersion, locale: locale, today: today)
     }
 
-    /// 正在校準未出帳;送出期間停用「校準未出帳」。
-    public private(set) var isReconciling = false
-
-    public var reconcileConfirmation: String { card.reconcileConfirmation }
-
-    /// 信用卡未出帳自動校準;成功後顯示後端的訊息，並遞增資料版本。
-    public func reconcile() async {
-        guard canOperate else { return }
-        isReconciling = true
-        defer { isReconciling = false }
-        if let notice = await commit(dataVersion, { try await repository.reconcileUnbilled(card.id) }) { noticeMessage = notice }
+    /// 校準未出帳的預覽 sheet(上游 `8ff5179`):沒有操作權限時是 `nil`(選單本來就沒有這一項)。
+    public func makeReconcilePreview(locale: Locale = .autoupdatingCurrent) -> ReconcilePreviewModel? {
+        guard canOperate else { return nil }
+        return ReconcilePreviewModel(card: card, repository: repository, dataVersion: dataVersion, locale: locale, today: today)
     }
 
     /// 信用卡扣款還款的 sheet(「繳款」選單的項目):扣款帳戶是同一個帳戶檢視範圍的銀行存款帳戶。
@@ -226,16 +240,6 @@ public final class CreditCardDetailModel: Alerting {
 }
 
 extension CreditCard {
-    /// 第一句照 web 的確認文字，改用正名「未出帳款」;接著說明重算的期間、會扣掉刷退，以及還款實際沖到未出帳款的部分。
-    /// 後端在上游 `97f4789` 之前已改成只扣還款沖到未出帳款的部分(`unbilled_offset`),不再有「繳過已出帳待繳款就被算少」的問題,
-    /// 所以不提醒(parity 刻意偏離第 39 項已刪除)。iOS 不解碼 `last_rollover_at`,只依有沒有結帳日分兩種說法。
-    public var reconcileConfirmation: String {
-        // 上游 ADR 0020、`38f0a88`:依結帳區間重算，不再扣還款沖掉的部分;過了結帳日、持卡人還沒手動按「出帳作業」的那一期仍然是未出帳，
-        // 所以不說「上一個結帳日之後」(那會漏掉這一期);iOS 不解碼 `last_rollover_at`，不寫出確切的區間。
-        let scope = statementDay == nil ? "會重算所有還沒出帳的消費" : "會重算還沒出帳的消費（過了結帳日、還沒按「出帳作業」的那一期也算在內），加上延至下期的消費"
-        return "確定要依據「\(name)」的當期消費明細，自動校準未出帳款嗎？\(scope)，並扣掉這段期間的刷退。"
-    }
-
     /// 有結帳日、或有任何已出帳或未出帳的款項，就能打開出帳作業(預覽可以重複檢視，出帳過一次按鈕也不會消失;上游 ADR 0024)。
     var canRollOver: Bool {
         statementDay != nil || unbilledDebt > .zero || billedDebt > .zero
@@ -271,7 +275,7 @@ public struct CardDetailRow: Identifiable, Hashable, Sendable {
 
     public var id: String { title }
 
-    init(_ title: String, _ value: String) {
+    public init(_ title: String, _ value: String) {
         self.title = title
         self.value = value
     }

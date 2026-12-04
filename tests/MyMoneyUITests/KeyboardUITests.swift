@@ -72,10 +72,10 @@ final class KeyboardUITests: XCTestCase {
     } }
 
     @MainActor func testBudgetEditorAmount() throws { try forEachSize { app in
-        self.selectTab("統計", in: app)
-        let add = app.buttons["budgets.add"]
-        XCTAssertTrue(ScrollSupport.revealFully(add, in: app))
-        add.tap()
+        app.openHomeEntry("budgets")
+        let row = app.buttons["budgets.row.交通"]
+        XCTAssertTrue(ScrollSupport.revealFully(row, in: app))
+        row.tap()
         try self.assertClear(app.textFields["budgetEditor.amount"], app: app)
     } }
 

@@ -2,38 +2,6 @@ import Foundation
 import MyMoneyDomain
 import Observation
 
-/// 預算清單的一列：一個支出分類的已花與預算額度。
-public struct BudgetRow: Identifiable, Sendable {
-    public enum Status: Equatable, Sendable {
-        /// 沒有設定預算額度。
-        case unset
-        case normal
-        /// 已花達到預算額度的 80% 以上，但還沒超支。
-        case nearLimit
-        case over(by: Money)
-    }
-
-    public let category: TransactionCategory
-    public let budget: Budget?
-    /// 已花：有預算額度時用後端的 `spent`,沒有時用個人視角的分類支出(兩者都是我記的支出)。
-    public let spent: Money
-
-    public init(category: TransactionCategory, budget: Budget?, fallbackSpent: Money) {
-        self.category = category
-        self.budget = budget
-        spent = budget?.spent ?? fallbackSpent
-    }
-
-    public var id: String { category.name }
-
-    /// 超支用後端的 `over`;接近上限是已花達到預算額度的 80%。
-    public var status: Status {
-        guard let budget else { return .unset }
-        if budget.isOver { return .over(by: spent - budget.amount) }
-        return spent.amount * 10 >= budget.amount.amount * 8 ? .nearLimit : .normal
-    }
-}
-
 /// 分攤建議：剛好兩人有公帳代墊款時，平分當月家庭公帳總額後，誰該轉多少給誰。
 public struct Settlement: Equatable, Sendable {
     public struct Transfer: Equatable, Sendable {
@@ -75,17 +43,9 @@ public final class StatisticsModel {
     public private(set) var categoryExpenses: [CategoryExpense] = []
     public private(set) var monthlySummaries: [MonthlySummary] = []
     public private(set) var householdShares: [HouseholdShare] = []
-    /// 預算額度清單：有預算或本月已花的支出分類，依支出分類的固定順序。
-    public private(set) var budgetRows: [BudgetRow] = []
 
     /// 支出分類圓餅圖:最多 8 塊，金額最大的幾種各用固定色，其餘併成灰色(#100)。
     public var expenseChart: ExpenseChart { ExpenseChart(expenses: categoryExpenses) }
-
-    /// 清單沒列出的支出分類，依固定順序;全部都列出時是空的，不顯示「新增預算額度」。
-    public var addableBudgetCategories: [TransactionCategory] {
-        let listed = Set(budgetRows.map(\.category))
-        return BudgetEditorModel.categories.filter { !listed.contains($0) }
-    }
 
     @ObservationIgnored private let repository: any StatisticsRepository
     @ObservationIgnored private let context: SessionContext
@@ -105,14 +65,12 @@ public final class StatisticsModel {
     private var locale: Locale { context.locale }
     private var defaults: UserDefaults { context.defaults }
 
-    /// 骨架屏的分類列數與預算列數(#204 核對);第一次沒有記錄時各 3。
+    /// 骨架屏的分類列數(#204 核對);第一次沒有記錄時 3。
     public struct SkeletonCounts: Equatable, Sendable {
         public let categories: Int
-        public let budgets: Int
 
-        public init(categories: Int, budgets: Int) {
+        public init(categories: Int) {
             self.categories = categories
-            self.budgets = budgets
         }
     }
 
@@ -120,10 +78,7 @@ public final class StatisticsModel {
     private var scopeMemory: ScopeMemory<ViewScope> { ScopeMemory(defaults: defaults, key: "statistics.scope") }
 
     public var skeletonCounts: SkeletonCounts {
-        SkeletonCounts(
-            categories: skeletonMemory.count(for: "categories", default: 3, limit: 6),
-            budgets: skeletonMemory.count(for: "budgets", default: 3, limit: 6)
-        )
+        SkeletonCounts(categories: skeletonMemory.count(for: "categories", default: 3, limit: 6))
     }
 
     /// `locale` 決定月份的格式，預設跟著系統。
@@ -197,36 +152,23 @@ public final class StatisticsModel {
         return result
     }
 
-    /// 依目前的月份與視角載入。已花不隨視角改變，所以另外抓個人視角的分類支出。
-    /// 收支趨勢帶入所選月份的年份(parity 刻意偏離第 12 項)。
+    /// 依目前的月份與視角載入。收支趨勢帶入所選月份的年份(parity 刻意偏離第 12 項)。
+    /// 預算在預算管理(#373),統計頁不再抓。
     public func load() async {
         let key = reloadKey
         let (month, scope) = (month, scope)
         do {
             async let expenses = repository.categoryExpenses(month: month, scope: scope)
-            async let mine = repository.categoryExpenses(month: month, scope: .personal)
-            async let summaries = repository.monthlySummaries(year: month.year, scope: scope)
+            async let summaries = repository.monthlySummaries(year: month.year, scope: scope, excludingSystemCategories: true)
             async let shares = repository.householdShares(month: month)
-            async let budgets = repository.budgets(month: month)
-            let (loadedExpenses, loadedMine, loadedSummaries, loadedShares, loadedBudgets) =
-                try await (expenses, mine, summaries, shares, budgets)
+            let (loadedExpenses, loadedSummaries, loadedShares) = try await (expenses, summaries, shares)
             // 被取消(換了月份或視角)或已經過期的結果不套用，免得舊月份的資料蓋掉新的。
             guard !Task.isCancelled, month == self.month, scope == self.scope else { return }
             categoryExpenses = loadedExpenses
             monthlySummaries = loadedSummaries
             householdShares = loadedShares
-            // 只列有預算或本月已花的分類(parity 刻意偏離第 50 項)。
-            budgetRows = BudgetEditorModel.categories.map { category in
-                BudgetRow(
-                    category: category,
-                    budget: loadedBudgets.first { $0.category == category },
-                    fallbackSpent: loadedMine.first { $0.category == category }?.total ?? .zero
-                )
-            }
-            .filter { $0.budget != nil || $0.spent > .zero }
             freshness.markLoaded(key)
             skeletonMemory.record(count: categoryExpenses.count, for: "categories")
-            skeletonMemory.record(count: budgetRows.count, for: "budgets")
             phase = .loaded
         } catch {
             // 被取消的載入不是載入失敗;下一次載入會更新畫面。
@@ -239,70 +181,6 @@ public final class StatisticsModel {
     public func refreshIfStale() async {
         guard freshness.isStale(reloadKey) else { return }
         await load()
-    }
-
-    /// 「新增預算額度」直接打開的編輯:預設選第一個還沒列出的支出分類，其他分類由編輯裡的分類格選(ADR-0004、#101)。
-    /// 每個支出分類都已經列出時是 `nil`(畫面不顯示「新增預算額度」)。
-    public func makeNewBudgetEditor() -> BudgetEditorModel? {
-        addableBudgetCategories.first.map(makeBudgetEditor(for:))
-    }
-
-    /// 設定預算額度的 sheet:點整列和「新增預算額度」都用它，已有預算時帶入原值。
-    public func makeBudgetEditor(for category: TransactionCategory) -> BudgetEditorModel {
-        BudgetEditorModel(
-            category: category, existing: budgetRows.first { $0.category == category }?.budget, month: month,
-            monthTitle: monthTitle, repository: repository, dataVersion: dataVersion
-        )
-    }
-}
-
-/// 設定預算額度的 sheet。
-@MainActor
-@Observable
-public final class BudgetEditorModel: Submitting {
-    /// 可以設定預算的是全部支出分類(16 種)。
-    public static let categories = TransactionCategory.expenseCategories
-
-    public var category: TransactionCategory
-    public var amountText: String
-    public package(set) var errorMessage: String?
-    public package(set) var isSaving = false
-
-    public let month: CalendarMonth
-    /// 月份，例如「2026年9月」(DESIGN.md「日期」)。
-    public let monthTitle: String
-
-    @ObservationIgnored private let repository: any StatisticsRepository
-    @ObservationIgnored private let dataVersion: DataVersion
-
-    /// 已有預算額度時帶入原值，沒有時預設 5000(跟 web 一樣)。
-    init(
-        category: TransactionCategory,
-        existing: Budget?,
-        month: CalendarMonth,
-        monthTitle: String,
-        repository: any StatisticsRepository,
-        dataVersion: DataVersion
-    ) {
-        self.category = category
-        amountText = existing.map { "\($0.amount.amount)" } ?? "5000"
-        self.month = month
-        self.monthTitle = monthTitle
-        self.repository = repository
-        self.dataVersion = dataVersion
-    }
-
-    public var title: String { "設定 \(category.name) 的預算" }
-
-    /// 儲存;成功時回傳 `true`(sheet 關閉)並遞增資料版本。接受任何正整數(parity 刻意偏離第 4 項)。
-    public func save() async -> Bool {
-        errorMessage = nil
-        guard let amount = positiveAmount(amountText, label: "預算") else { return false }
-        guard await submitting(failure: "預算設定失敗", {
-            try await repository.setBudget(amount, for: category, month: month)
-        }) != nil else { return false }
-        dataVersion.bump()
-        return true
     }
 }
 

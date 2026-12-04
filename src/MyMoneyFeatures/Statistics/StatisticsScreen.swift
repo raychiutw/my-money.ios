@@ -4,17 +4,16 @@ import MyMoneyDomain
 import SwiftUI
 
 /// 「統計」tab:數字優先(#120):精簡的月份列、超大的當月支出、公帳代墊款與分攤建議、支出分類環圈、
-/// 12 個月收支趨勢、預算額度(parity.md「統計與預算」)。
+/// 12 個月收支趨勢(parity.md「統計與預算」;預算額度搬到總覽的預算管理,ADR-0013)。
 /// 視角在 toolbar 的篩選按鈕，目前的選擇由按鈕的圖示狀態表達。
 struct StatisticsScreen: View {
     @Bindable var model: StatisticsModel
-    @State private var budgetEditor: BudgetEditorModel?
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    // 月份切換跟交易頁是同一個膠囊(#164);統計頁可以往後看(設下個月的預算)，所以下一月不停用。
+                    // 月份切換跟交易頁是同一個膠囊(#164);統計頁可以往後看，所以下一月不停用。
                     MonthPill(
                         identifierPrefix: "statistics.month", title: model.monthTitle,
                         selected: model.month, latest: max(model.currentMonth, model.month),
@@ -38,9 +37,6 @@ struct StatisticsScreen: View {
             .task(id: model.reloadKey) {
                 await model.load()
             }
-            .sheet(item: $budgetEditor) { editor in
-                BudgetEditorView(model: editor)
-            }
         }
     }
 
@@ -57,7 +53,7 @@ struct StatisticsScreen: View {
                 .skeletonAnnouncement()
                 .clearListRow()
             }
-            // 跟著實際內容(#204 核對):圓餅圖加每個分類一列、年份開頭的收支趨勢、預算列數(上次的)加「新增預算額度」。
+            // 跟著實際內容(#204 核對):圓餅圖加每個分類一列、年份開頭的收支趨勢。
             let counts = model.skeletonCounts
             Section {
                 SkeletonChart().skeletonRow()
@@ -66,12 +62,6 @@ struct StatisticsScreen: View {
                 SkeletonHeader("支出分類")
             }
             SkeletonSection(title: "\(model.yearTitle)收支趨勢", count: 1) { SkeletonChart(height: 180) }
-            Section {
-                ForEach(0..<counts.budgets, id: \.self) { _ in SkeletonItemRow().skeletonRow() }
-                ActionRowLabel(title: "新增預算額度", systemImage: "plus").skeletonRow()
-            } header: {
-                SkeletonHeader("預算額度")
-            }
         case .failed(let message):
             Section {
                 ContentUnavailableView {
@@ -96,7 +86,6 @@ struct StatisticsScreen: View {
             }
             categorySection
             trendSection
-            budgetSection
         }
     }
 
@@ -227,121 +216,8 @@ struct StatisticsScreen: View {
         }
     }
 
-    /// 只列有預算或本月已花的分類，整列點開設定 sheet;其餘分類由底部的「新增預算額度」直接打開同一個 sheet,
-    /// 分類在 sheet 裡用分類格選(不再先列出最多 15 項的選單);全部都列出時不顯示。
-    private var budgetSection: some View {
-        Section("預算額度") {
-            ForEach(model.budgetRows) { row in
-                Button {
-                    budgetEditor = model.makeBudgetEditor(for: row.category)
-                } label: {
-                    BudgetRowView(row: row)
-                }
-                .tint(.primary)
-                .accessibilityLabel(row.spokenText)
-                .accessibilityIdentifier("budgets.row.\(row.category.name)")
-            }
-            // 直接打開編輯，不再先列出最多 15 項的選單;分類在編輯裡用分類格選(ADR-0004、#101)。
-            if model.makeNewBudgetEditor() != nil {
-                Button {
-                    budgetEditor = model.makeNewBudgetEditor()
-                } label: {
-                    ActionRowLabel(title: "新增預算額度", systemImage: "plus")
-                }
-                .accessibilityIdentifier("budgets.add")
-            }
-        }
-    }
-
     private func fraction(_ part: Money, of whole: Money) -> Double {
         whole > .zero ? min(part.chartValue / whole.chartValue, 1) : 0
-    }
-}
-
-/// 預算額度的一列(#76、#120,DESIGN.md「列與欄位」):分類名稱與「已花 / 預算」一行，沒有預算時是「已花 / 未設定」;
-/// 有預算時下面是進度條，超支紅色、接近上限橙色，並有警示圖示加文字，不只靠顏色。
-/// 整列是按鈕，VoiceOver 念 `spokenText`。大字級放不下時名稱與數字改成上下堆疊，數字一律單行。
-private struct BudgetRowView: View {
-    let row: BudgetRow
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    Label(row.category.name, systemImage: row.category.symbolName)
-                    Spacer(minLength: 8)
-                    figures
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Label(row.category.name, systemImage: row.category.symbolName)
-                    // 堆疊時金額在最下面一行、靠右(#149)。
-                    figures
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-            }
-            if let budget = row.budget {
-                // 超支時進度卡在 100%,VoiceOver 改念 `spokenText` 裡的超支金額。
-                ProgressView(value: budget.amount > .zero ? min(row.spent.chartValue / budget.amount.chartValue, 1) : 1)
-                    .tint(tint)
-                    .accessibilityHidden(true)
-            }
-            if let statusText = row.statusText(spoken: false) {
-                Label(statusText, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(tint)
-            }
-        }
-        .padding(.vertical, 2)
-    }
-
-    /// 「已花 / 預算」:已花是主要數字，預算(或「未設定」)是次要色。金額一律單行(DESIGN.md「列與欄位」)。
-    private var figures: some View {
-        HStack(spacing: 4) {
-            AmountText(.outflow(row.spent))
-            Text("/")
-                .foregroundStyle(.secondary)
-            Text(row.budget.map { $0.amount.formatted() } ?? "未設定")
-                .foregroundStyle(.secondary)
-        }
-        .font(.subheadline)
-        .monospacedDigit()
-        .lineLimit(1)
-        .fixedSize()
-    }
-
-    private var tint: Color {
-        switch row.status {
-        case .over: .red
-        case .nearLimit: .orange
-        case .unset, .normal: Color.ciFill
-        }
-    }
-}
-
-extension BudgetRow.Status {
-    fileprivate var isOver: Bool {
-        if case .over = self { true } else { false }
-    }
-}
-
-extension BudgetRow {
-    /// 例如「餐飲，預算 100 元，已花 120 元，超支 20 元」「交通，預算未設定，已花 250 元」。
-    fileprivate var spokenText: String {
-        var parts = [
-            category.name,
-            budget.map { "預算 \($0.amount.spokenText)" } ?? "預算未設定",
-            "已花 \(spent.spokenText)",
-        ]
-        if let status = statusText(spoken: true) { parts.append(status) }
-        return parts.joined(separator: "，")
-    }
-
-    fileprivate func statusText(spoken: Bool) -> String? {
-        switch status {
-        case .over(let amount): "超支 \(spoken ? amount.spokenText : amount.formatted(flow: .outflow))"
-        case .nearLimit: "接近上限"
-        case .unset, .normal: nil
-        }
     }
 }
 
@@ -365,5 +241,3 @@ extension CategoryChartColor {
     }
 }
 
-/// 給 `.sheet(item:)` 用;class 的 `id` 預設是 `ObjectIdentifier`。
-extension BudgetEditorModel: Identifiable {}

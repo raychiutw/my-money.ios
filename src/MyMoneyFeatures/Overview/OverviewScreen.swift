@@ -13,6 +13,8 @@ struct OverviewScreen: View {
     let recurring: RecurringModel
     let goals: SavingsGoalsModel
     let forecast: ForecastModel
+    /// 預算管理(從統計頁搬來，ADR-0013):功能入口與超支提示都 push 它。
+    let budgets: BudgetsModel
     /// 入口與「管理帳戶」切到其他 tab。
     let show: (AppTab) -> Void
 
@@ -25,6 +27,7 @@ struct OverviewScreen: View {
         case recurring
         case goals
         case forecast
+        case budgets
     }
 
     var body: some View {
@@ -57,6 +60,7 @@ struct OverviewScreen: View {
                 case .recurring: RecurringScreen(model: recurring)
                 case .goals: SavingsGoalsScreen(model: goals)
                 case .forecast: ForecastScreen(model: forecast)
+                case .budgets: BudgetsScreen(model: budgets)
                 }
             }
             .sheet(isPresented: $isEntryPresented) {
@@ -129,11 +133,11 @@ struct OverviewScreen: View {
         }
     }
 
-    /// 超支提示(#117):精簡的紅色提示「N 個分類超支」，點了切到統計 tab 的預算額度。
+    /// 超支提示(#117):精簡的紅色提示「N 個分類超支」，點了 push 預算管理(ADR-0013)。
     private var overBudgetSection: some View {
         Section {
             OverBudgetChip(title: model.overBudgetChipTitle, spokenTitle: model.overBudgetTitle) {
-                show(.statistics)
+                path.append(.budgets)
             }
             .accessibilityIdentifier("overview.overBudget")
             .clearListRow()
@@ -212,6 +216,7 @@ struct OverviewScreen: View {
         case .recurring: path.append(.recurring)
         case .goals: path.append(.goals)
         case .forecast: path.append(.forecast)
+        case .budgets: path.append(.budgets)
         }
     }
 

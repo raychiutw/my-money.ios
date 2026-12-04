@@ -23,6 +23,8 @@ public final class OverviewModel {
     public private(set) var monthExpense: Money = .zero
     /// 超支警告：每個超支的分類一列(#75),順序跟後端一樣。
     public private(set) var overBudgets: [OverBudget] = []
+    /// 目前視角本月的每月總預算摘要(功能入口「預算管理」的數字);載入失敗是 `nil`。
+    public private(set) var budgetSummary: BudgetSummary?
 
     /// 正在送出「已繳」的事件識別碼(#189):送出期間那一筆的圓圈停用，避免連點。
     public private(set) var settlingKeys: Set<String> = []
@@ -88,8 +90,6 @@ public final class OverviewModel {
     var today: () -> CalendarDay { context.today }
     var locale: Locale { context.locale }
     @ObservationIgnored private var freshness = LoadFreshness<ViewScope>()
-    /// 目前的預算是哪一個月載入的(月份跨過去時要重抓)。
-    @ObservationIgnored private var budgetsMonth: CalendarMonth?
 
     /// 畫面的 `.task(id:)` 與 `refreshIfStale()` 共用的重載鍵:檢視範圍或資料版本變了就要重載。
     public var reloadKey: ReloadKey<ViewScope> { ReloadKey(scope: scope, version: dataVersion.value) }
@@ -166,8 +166,8 @@ public final class OverviewModel {
         return [
             SummaryTile(
                 title: "可支配現金", spokenTitle: "真實可支配現金", presentation: .stock(summary.disposableCash),
-                details: ["每月平均 \(summary.monthlyAmortization.formatted())", "每月預留 \(summary.monthlySavingsReserve.formatted())"],
-                spokenDetails: "\(Terms.expenseAmortization) \(summary.monthlyAmortization.spokenText)，每月預留 \(summary.monthlySavingsReserve.spokenText)"
+                details: disposableParts(summary).map { "\($0.short) \($0.amount.formatted())" },
+                spokenDetails: disposableParts(summary).map { "\($0.spoken) \($0.amount.spokenText)" }.joined(separator: "，")
             ),
             SummaryTile(
                 title: "當月淨收支", spokenTitle: netTitle, presentation: .net(monthNet),
@@ -179,6 +179,17 @@ public final class OverviewModel {
                 details: cardTileDetails, spokenDetails: cardTileSpokenDetails
             ),
         ]
+    }
+
+    /// 真實可支配現金從淨可用餘額扣掉的項目(上游 ADR 0046～0048),都是後端的值。
+    /// 週期待預留與目標預留一定列出;預留金與剩餘預算大於 0 才列，沒用到這兩個功能的人版面跟以前一樣是兩行。
+    private func disposableParts(_ summary: BalanceSummary) -> [(short: String, spoken: String, amount: Money)] {
+        var parts: [(short: String, spoken: String, amount: Money)] = []
+        if summary.reserveBalanceTotal > .zero { parts.append(("預留金", "預留金帳戶", summary.reserveBalanceTotal)) }
+        parts.append(("週期待預留", "週期支出本月待預留", summary.recurringReserveThisMonth))
+        parts.append(("目標預留", "儲蓄目標每月預留", summary.monthlySavingsReserve))
+        if summary.remainingBudget > .zero { parts.append(("預算剩餘", "本月剩餘預算", summary.remainingBudget)) }
+        return parts
     }
 
     /// 帳戶卡片最多幾張;其餘用「管理」到帳戶頁(#117)。
@@ -216,9 +227,10 @@ public final class OverviewModel {
             async let summary = accountRepository.balanceSummary(scope: scope.accountScope)
             async let accounts = accountRepository.accounts(scope: scope.accountScope)
             async let summaries = statisticsRepository.monthlySummaries(year: month.year, scope: scope)
-            // 預算與儲蓄目標不隨視角變動(上游 2adbc5d、ADR 0023「按需請求」):同一份資料版本、同一個月只換視角時沿用，不重抓。
-            let keepsScopeInvariant = phase == .loaded && freshness.version == key.version && budgetsMonth == month
-            async let budgets = keepsScopeInvariant ? nil : try await statisticsRepository.budgets(month: month)
+            // 儲蓄目標不隨視角變動(上游 2adbc5d、ADR 0023「按需請求」):同一份資料版本只換視角時沿用，不重抓。
+            // 預算上游 ADR 0046 起分公帳與私帳兩層、隨視角變動，每次都抓(#373)。
+            let keepsScopeInvariant = phase == .loaded && freshness.version == key.version
+            async let budgets = statisticsRepository.budgets(month: month, scope: scope)
             // 以下是額外的資料來源(走勢圖、功能入口的關鍵數字):失敗不能讓整個總覽失敗，所以不 throw，失敗就是那一項沒有值。
             async let forecast = Self.fetchForecast(forecastRepository, scope: scope)
             let previousGoals = goals
@@ -234,10 +246,8 @@ public final class OverviewModel {
             let thisMonth = loadedSummaries.first { $0.month == month }
             monthIncome = thisMonth?.income ?? .zero
             monthExpense = thisMonth?.expense ?? .zero
-            if let loadedBudgets {
-                overBudgets = loadedBudgets.filter(\.isOver).map(OverBudget.init)
-                budgetsMonth = month
-            }
+            overBudgets = loadedBudgets.budgets.filter(\.isOver).map(OverBudget.init)
+            budgetSummary = loadedBudgets.summary
             self.goals = loadedGoals
             self.forecast = loadedForecast
             freshness.markLoaded(key)
@@ -323,17 +333,23 @@ public struct OverviewAccountCard: Identifiable, Hashable, Sendable {
     /// 公帳視角裡的個人卡是「私卡代墊」(上游 ADR 0015)，不拆代墊與私帳;他人的卡脫敏，只有家庭代墊待繳額是真的。
     init(_ card: CreditCard, isPrivateCardAdvance: Bool = false, isMasked: Bool = false) {
         (id, name, colorHex, amount, kind) = (card.id, card.name, card.colorHex, card.totalDue, .creditCard(card))
+        let notes: [CardNote]
+        let spoken: String
         if isPrivateCardAdvance {
-            detailNotes = (
+            notes = (
                 [["私卡代墊", isMasked ? card.ownerName.map { "持卡人 \($0)" } : nil].compactMap { $0 }.joined(separator: "・")]
                     + (card.paymentDueDay.map { ["每月 \($0) 日繳款"] } ?? [])
             ).map { CardNote(text: $0) }
-            spokenText = card.spokenAdvanceSummary(isMasked: isMasked)
+            spoken = card.spokenAdvanceSummary(isMasked: isMasked)
         } else {
             let summary = card.homeSummary()
-            detailNotes = summary.lines.map { CardNote(text: $0) }
-            spokenText = summary.spoken
+            notes = summary.lines.map { CardNote(text: $0) }
+            spoken = summary.spoken
         }
+        // 第三行是預設扣款帳戶(上游 `f8b9cae`);脫敏的卡沒有。
+        let payment = card.paymentAccountLine(isMasked: isMasked || card.isMasked)
+        detailNotes = notes + (payment.map { [$0.note] } ?? [])
+        spokenText = spoken + (payment.map { "，\($0.spoken)" } ?? "")
     }
 
     /// 點了卡片要帶入記帳篩選的帳戶(#190)。

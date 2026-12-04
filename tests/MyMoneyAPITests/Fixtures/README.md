@@ -135,7 +135,7 @@ scripts/record-fixture.sh <fixture 檔名> <METHOD> <path> [JSON body] [--no-aut
 | `budgets-put-create.json` | `PUT /budgets`,餐飲 5000(新增) | 200 | 回傳設定後的資料列 |
 | `budgets-put-update.json` | `PUT /budgets`,餐飲改成 100(同分類同月份會調整原本那筆) | 200 | 同一個 `id` |
 | `budgets-put-missing-amount.json` | `PUT /budgets`,沒有 `amount` | 400 | 「請填寫所有欄位」原樣傳遞 |
-| `budgets-list.json` | `GET /budgets?month=2026-09`,餐飲 100、購物 1000 設定之後 | 200 | 後端算好的 `spent` 與 `over`(餐飲超支、購物 88%)。預算額度無法刪除，會留在測試帳號的 2026-09 |
+| `budgets-list.json` | `GET /budgets?month=2026-09`,餐飲 100、購物 1000 設定之後 | 200 | 後端算好的 `spent` 與 `over`(餐飲超支、購物 88%)。舊格式(沒有 `summary`),驗證補上分類合計 |
 | `forecast.json` | `GET /forecast`,台灣時間 2026-09-28 早上錄的 | 200 | camelCase;(舊回應)30 天逐日餘額、`minBalance`、`minDate`、`willOverdraft`、預定收支(房租、薪水)。第一天是 2026-09-27,因為當時後端用 UTC 的今天(`bd0507b` 已改用台灣時間) |
 | `forecast-purchase-safe.json` | `POST /forecast/purchase-check {amount: 1000}` | 200 | 放心購買;`affectedGoals` 列出所有有每月預留的儲蓄目標，不管評估結果是哪一種 |
 | `forecast-purchase-caution.json` | 同上 `{amount: 50000}`。錄之前先把「沖繩旅遊」的每月預留暫時改成 20000,錄完改回 5000 | 200 | 審慎評估(`affectsSavings: true`) |
@@ -194,6 +194,10 @@ scripts/record-fixture.sh <fixture 檔名> <METHOD> <path> [JSON body] [--no-aut
 | `households-advances-with-receiving.json` | `GET /households/advances`。先讓測試帳號自己建立只有自己的家庭群組「iOS 測試家庭」,錄完就離開 | 200 | 每位成員多 `receiving_accounts`(`id`、`name`、`type`,只有 `bank`、`cash`,不含餘額);測試帳號的「iOS 測試存款」「iOS 測試皮夾」 |
 | `accounts-reconcile.json` | `POST /accounts/:id/reconcile`,「iOS 測試信用卡」(結帳日 15 號;9/15 之後沒有消費，未出帳本來就是 0) | 200 | 訊息在 `data.message`,另外有 `unbilled`、`shared_debt`、`personal_debt` |
 | `accounts-reconcile-not-card.json` | 同上，帶「iOS 測試存款」的 id | 404 | 「信用卡不存在或無權限」原樣傳遞 |
+| `accounts-reconcile-preview.json` | `GET /accounts/:id/reconcile-preview`(上游 `8ff5179`,#380),「iOS 測試信用卡」(結帳日 15 號)先記 5 筆暫存收支:12/1 午餐 1200、11/28 延至下期 500、11/25 刷退 300、11/20 公帳 800、10/10 歷史 2000 | 200 | 外層 camelCase、明細 snake_case;4 筆仍未出帳、1 筆歷史待歸入(`priorToSettleTransactions`),`hasChanges` true。錄完刪掉 5 筆收支 |
+| `accounts-reconcile-preview-no-diff.json` | 同上,暫存信用卡「iOS 暫存卡校準」(沒有結帳日、沒有收支) | 200 | `hasChanges` false、差額 0、沒有明細 |
+| `accounts-reconcile-preview-no-statement-day.json` | 同一張暫存卡記一筆 12/2 晚餐 650 之後 | 200 | `hasStatementDay` false,區間與 `prevStatementDate` 是 null;錄完刪掉暫存卡(收支一併刪除) |
+| `accounts-reconcile-preview-missing.json` | 帶不存在的卡 id | 404 | 「信用卡不存在或無權限」原樣傳遞 |
 
 ### 對齊上游 `97f4789`(#98)
 
@@ -309,6 +313,10 @@ scripts/record-fixture.sh <fixture 檔名> <METHOD> <path> [JSON body] [--no-aut
 | `accounts-update-clear-payment-account.json` | `PUT` 送 `"payment_account_id": null` | 200 | 綁定清除(所以 iOS 要送明確的 null) |
 | `accounts-create-bank-ignores-payment-account.json` | `POST /accounts`,**活存帳戶**也帶 `payment_account_id` | 201 | 後端忽略(存成 null),只有信用卡會寫入 |
 | `accounts-list-payment-account-dangling.json` | 綁定的活存帳戶被刪除之後的 `GET /accounts` | 200 | 卡上還留著 `payment_account_id`、`payment_account_name` 是 null(懸空) |
+| `accounts-list-payment-single.json` | 「iOS 測試信用卡」綁「iOS 測試存款」之後的 `GET /accounts`(上游 `f8b9cae`,#379) | 200 | 綁定的卡有 `payment_account_balance`(94300)、`payment_account_is_joint`(0)、`payment_account_bound_count`(1)、`payment_account_bound_billed_total`(16380);沒綁的卡四個都是 null。錄完解除綁定 |
+| `accounts-list-payment-shared-bank.json` | 兩張卡都綁「iOS 測試存款」 | 200 | 兩張卡的張數都是 2、合計已出帳 29380。錄完解除綁定 |
+| `accounts-list-payment-insufficient.json` | 兩張卡都綁「iOS 家庭共同基金」 | 200 | 餘額 6900 小於合計 29380(存款不足),`payment_account_is_joint` 是 1。錄完解除綁定 |
+| `accounts-list-payment-unset.json` | 兩張卡都沒綁 | 200 | 四個扣款帳戶資訊欄位都是 null(他人私帳活存帳戶也是 null) |
 | `forecast-365-days.json` | `GET /forecast`(2026-10-23,上游 `aecab6b`) | 200 | 預測延長到 12 個月:365 筆逐日餘額(#276);其他預測 fixture 是 60 天或更舊的期程,形狀相同,不重錄 |
 
 ### OAuth(#334,2026-11-15,後端 `c899f01`)
@@ -364,3 +372,34 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | fixture | 請求 | HTTP | 用來驗證 |
 |---|---|---|---|
 | `accounts-rollover-preview-empty.json`(重錄) | `GET /accounts/:id/rollover-preview`,「iOS 測試小額卡」 | 200 | `transactions: []`;區間 10/2～11/1 |
+
+### 對齊上游 `63d438c`(2026-12-04,#370)
+
+| fixture | 請求 | HTTP | 用來驗證 |
+|---|---|---|---|
+| `recurring-create-weekly.json` | `POST /recurring`,週期支出「iOS 測試每週早餐」700,每週五(`cycle: weekly`、`day_of_cycle: 5`),錄完刪除 | 201 | 回傳 `cycle: weekly`、`month_of_cycle: 1` |
+| `recurring-list-weekly.json` | `GET /recurring?scope=all`,上面那項加上暫時建立的信用卡「iOS 測試週期卡」(結帳日 8、繳款日 18)與綁它的每週二 90「iOS 測試每週串流」 | 200 | 每週項目的 `day_of_cycle` 是星期幾 |
+| `recurring-amortize-weekly.json` | `GET /recurring/amortize?scope=all`,同上 | 200 | 每週項目的 `monthly_share` 是 × 4(2800、360);上游 ADR 0047、0048 的準備金欄位(`remaining_monthly_expense`、`catchup_monthly_add`、`reserve_shortfall`…) |
+| `forecast-weekly-credit-card.json` | `GET /forecast?scope=all`,同上(錄完把兩個週期項目與信用卡都刪掉) | 200 | 每週五各一筆;綁卡的每週刷卡平移到繳款日，每次刷卡一筆，`event_key` 帶原刷卡日、名稱帶「MM/DD 刷」 |
+| `accounts-balance-reserve-all.json` | `GET /accounts/balance?scope=all` | 200 | 上游 ADR 0046～0048 的新欄位:`mainBankTotal`、`reserveBankTotal`、`remainingMonthlyFixed`(24,000 = 每月平均 14,000 + 追補 10,000)、`monthlyBudget`、`monthSpent`、`remainingBudget`;`disposable` 43,470 = 73,570 − 0 − 24,000 − 5,000 − 1,100 |
+| `accounts-balance-reserve-household.json`、`accounts-balance-reserve-personal.json` | 同上,`scope=household`、`personal` | 200 | 同一組欄位隨視角 |
+| `transactions-summary-monthly-exclude-system.json` | `GET /transactions/summary/monthly?year=2026&scope=all&exclude_system=1`(上游 `5414244`) | 200 | 排除 4 項系統移轉分類：同一年全量是 9 月支出 1,470／收入 1,220、10 月支出 1,600／收入 1,100,排除後只剩 9 月支出 250 |
+| `budgets-list-scope-all.json`、`budgets-list-scope-household.json`、`budgets-list-scope-personal.json` | `GET /budgets?month=2026-12&scope=…`(上游 ADR 0046:原本 2026-09 的單月預算升級成常駐預設，`id` 帶 `_def`) | 200 | 頂層 `summary`;兩層的 `personal_amount`／`shared_amount`、`is_persistent`;家庭視角沒有預算時 `data` 是空的、`summary` 全是 0 |
+| `budgets-list-spent.json` | `GET /budgets?month=2026-09&scope=all` | 200 | 單月預算(`is_persistent: false`)的已花不含系統分類:餐飲已花 250 超支，`summary` 的 `total_spent` 250、`remaining_budget` 850 |
+| `budgets-put-default-personal.json`、`budgets-put-default-shared.json` | `PUT /budgets`,寵物毛孩 2000(私帳)、500(公帳),`month: default` | 200 | 常駐預算的兩層 |
+| `budgets-put-total.json` | `PUT /budgets`,`__TOTAL__` 30000,`month: default`、私帳 | 200 | 每月總預算 |
+| `budgets-list-layers.json` | `GET /budgets?month=2026-12&scope=all`,上面三筆設定之後 | 200 | 寵物毛孩 2500 = 私帳 2000 + 公帳 500;`manual_total_budget` 30000 大於分類合計 3600,有效總預算是 30000 |
+| `budgets-delete.json`、`budgets-delete-total.json` | `DELETE /budgets?category=寵物毛孩&is_shared=1`、`DELETE /budgets?category=__TOTAL__&is_shared=0`(錄完把寵物毛孩私帳也清掉，測試帳號還原成只有餐飲 100、購物 1000) | 200 | `{deleted, category, is_shared}` |
+| `budgets-delete-missing-category.json` | `DELETE /budgets?is_shared=0`(沒有分類) | 400 | 「請指定要清除的預算分類」原樣傳遞 |
+| `forecast-include-budget.json` | `GET /forecast?scope=all&include_budget=1`(測試帳號有常駐預算餐飲 100、購物 1000) | 200 | 當月月底「每月預算剩餘預留（2026-12）」1,100,之後每月月底「每月預算預留（YYYY-MM）」;`event_key` 是 `budget:all:YYYY-MM`、可以勾已繳 |
+| `forecast-purchase-check-include-budget.json` | `POST /forecast/purchase-check {amount: 3000, scope: all, include_budget: true}` | 200 | 帶 `include_budget` 時回應格式不變 |
+| `accounts-create-reserve.json` | `POST /accounts`,活存帳戶「iOS 測試預留金」5,000,`is_reserve: 1`、`parent_account_id` 是 iOS 測試存款 | 201 | 回傳 `is_reserve`、`parent_account_id` |
+| `accounts-list-reserve.json`、`accounts-balance-with-reserve.json` | `GET /accounts?scope=all`、`GET /accounts/balance?scope=all`,同上 | 200 | 子帳戶的兩個欄位;`bankTotal` 106,200 = `mainBankTotal` 101,200 + `reserveBankTotal` 5,000 |
+| `accounts-update-reserve-off.json` | `PUT /accounts/:id`,`is_reserve: 0`、`parent_account_id: null`(錄完刪除這個帳戶) | 200 | 取消預留與主帳戶 |
+| `recurring-settle.json`、`recurring-settle-missing.json` | `POST /recurring/:id/settle {settled: true, month: 2026-12}`(房租);不存在的 id | 200、404 | 標記本期已繳;找不到時的訊息 |
+| `recurring-unsettle.json` | `POST /recurring/:id/settle {settled: false, month: 2026-12}` | 500 | **上游 bug 的證據**:取消已繳一律回 500(疑似 D1 LIKE 樣式長度上限),iOS 改用 `/forecast/settle` 取消(還原時也是這樣清掉的) |
+| `recurring-amortize-settled.json`、`forecast-recurring-settled.json` | `GET /recurring/amortize?scope=all`、`GET /forecast?scope=all`,房租標記本期已繳之後 | 200 | 每一項的 `is_settled_current_cycle`、`settled_source: manual`、`settled_amount_this_cycle`;預測當月那一筆也是已繳 |
+| `recurring-amortize-shortfall.json` | `GET /recurring/amortize?scope=all`,沒有預留金帳戶 | 200 | 預留不足:年繳保費缺口 20,000、往後平攤 2 個月每月 +10,000,本月待預留 24,000 |
+| `recurring-amortize-reserve-enough.json` | 同上，暫時建立 30,000 的預留金子帳戶(錄完刪除) | 200 | 預留足夠：沒有追補，`actual_reserve_balance` 30,000、`allocated_reserve_balance` 20,000 |
+| `bot-bindings-delete-data-message.json` | `DELETE /bot/bindings/fixture-nonexistent-binding`(不存在的 id,不動到資料;上游 `63d438c`) | 200 | 訊息型成功回應改成 `{success, data:{message}, message}`,頂層 `message` 仍在;舊的 `bot-bindings-delete.json` 留著當舊格式 |
+

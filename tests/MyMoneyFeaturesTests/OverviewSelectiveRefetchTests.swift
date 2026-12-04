@@ -5,7 +5,8 @@ import MyMoneyTestSupport
 import Testing
 
 /// 總覽切換視角時只重抓隨視角變動的資料(上游 2adbc5d、ADR 0023「前端按需請求」;#246):
-/// 預算與儲蓄目標不隨視角變動，載入過就保留，只在資料版本變動或第一次載入時重抓。
+/// 儲蓄目標不隨視角變動，載入過就保留，只在資料版本變動或第一次載入時重抓。
+/// 預算上游 ADR 0046 起分公帳與私帳兩層、隨視角變動(#373),所以切換視角也重抓。
 @MainActor
 @Suite("總覽按需請求")
 struct OverviewSelectiveRefetchTests {
@@ -45,12 +46,11 @@ struct OverviewSelectiveRefetchTests {
         #expect(await f.goals.fetchCount == 1)
     }
 
-    @Test("只切換視角:帳戶與每月統計重抓，預算與儲蓄目標不重抓，畫面上的內容還在")
+    @Test("只切換視角:帳戶、每月統計與預算重抓，儲蓄目標不重抓，畫面上的內容還在")
     func scopeSwitchKeepsScopeInvariantData() async {
         let f = fixture()
         await f.model.load()
         let monthlyBefore = await f.statistics.monthlyQueries.count
-        let overBudgets = f.model.overBudgets
         let goalsBefore = goalsValue(f.model)
         #expect(goalsBefore != nil)
 
@@ -58,9 +58,8 @@ struct OverviewSelectiveRefetchTests {
         await f.model.refreshIfStale()
 
         #expect(await f.statistics.monthlyQueries.count == monthlyBefore + 1, "每月統計隨視角變動，要重抓")
-        #expect(await f.statistics.budgetQueries.count == 1, "預算不隨視角變動，不重抓")
+        #expect(await f.statistics.budgetQueries.map(\.scope) == [.all, .household], "預算隨視角變動(上游 ADR 0046),要重抓")
         #expect(await f.goals.fetchCount == 1, "儲蓄目標不隨視角變動，不重抓")
-        #expect(f.model.overBudgets.map(\.category) == overBudgets.map(\.category))
         #expect(goalsValue(f.model) == goalsBefore, "儲蓄目標那一格的內容還在")
     }
 
@@ -115,11 +114,11 @@ struct OverviewSelectiveRefetchTests {
             context: SessionContext(dataVersion: DataVersion(), defaults: UserDefaults.isolated(), today: { clock.now })
         )
         await model.load()
-        #expect(await statistics.budgetQueries == [CalendarMonth(year: 2026, month: 9)])
+        #expect(await statistics.budgetQueries.map(\.month) == [CalendarMonth(year: 2026, month: 9)])
 
         clock.now = CalendarDay(year: 2026, month: 10, day: 1)
         await model.load()
 
-        #expect(await statistics.budgetQueries == [CalendarMonth(year: 2026, month: 9), CalendarMonth(year: 2026, month: 10)])
+        #expect(await statistics.budgetQueries.map(\.month) == [CalendarMonth(year: 2026, month: 9), CalendarMonth(year: 2026, month: 10)])
     }
 }

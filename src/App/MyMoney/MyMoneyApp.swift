@@ -114,11 +114,13 @@ struct MyMoneyApp: App {
                 ? InMemoryAccountRepository(
                     accounts: baseAccounts + extraCards + [.bank(SampleAccounts.meiJointFund), .creditCard(SampleAccounts.meiCardAdvance)],
                     summary: balanceSummary, statementPreviews: SampleAccounts.statementPreviews,
+                    reconcilePreviews: SampleAccounts.reconcilePreviews,
                     loadDelay: holdsAccounts ? hold : nil, loadDelayStartsAfter: holdAfter ?? 0
                 )
                 : InMemoryAccountRepository(
                     accounts: baseAccounts + extraCards, summary: balanceSummary,
-                    statementPreviews: SampleAccounts.statementPreviews, loadDelay: holdsAccounts ? hold : nil,
+                    statementPreviews: SampleAccounts.statementPreviews, reconcilePreviews: SampleAccounts.reconcilePreviews,
+                    loadDelay: holdsAccounts ? hold : nil,
                     loadDelayStartsAfter: holdAfter ?? 0
                 )
             // `-uiTestingCardBilling`:信用卡的「已出帳」「延至下期」兩筆消費(收支明細列的帳單狀態標籤)。

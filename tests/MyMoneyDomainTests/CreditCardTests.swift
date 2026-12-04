@@ -37,3 +37,29 @@ struct CreditCardTests {
         #expect(card(billed: 12000, unbilled: 3500, limit: limit).remainingCredit == nil)
     }
 }
+
+@Suite("扣款帳戶資訊的充足度(上游 `f8b9cae`)")
+struct PaymentAccountStatusTests {
+    private func status(balance: Decimal, billed: Decimal) -> PaymentAccountStatus {
+        PaymentAccountStatus(balance: Money(balance), isJointFund: false, boundCardCount: 1, boundBilledTotal: Money(billed))
+    }
+
+    @Test("存款餘額小於綁定卡的合計已出帳:差額是兩者相減")
+    func shortfall() {
+        #expect(status(balance: 6900, billed: 29380).shortfall == Money(22480))
+    }
+
+    @Test("餘額剛好等於或大於合計已出帳:充足,沒有差額")
+    func sufficient() {
+        #expect(status(balance: 29380, billed: 29380).shortfall == nil)
+        #expect(status(balance: 94300, billed: 16380).shortfall == nil)
+        #expect(status(balance: 94300, billed: 16380).hasBilledDebt)
+    }
+
+    @Test("合計已出帳是 0:沒有待扣款,就算餘額是負的也不算不足")
+    func nothingBilled() {
+        let nothing = status(balance: -100, billed: 0)
+        #expect(nothing.shortfall == nil)
+        #expect(!nothing.hasBilledDebt)
+    }
+}

@@ -54,6 +54,11 @@ struct RecurringTests {
         // 月份超出這個週期的範圍(例如別的 client 改了週期)時，標籤與編輯器存的值都用修正後的月份。
         (.bimonthly, 3, .expense, 10, "單數月 10 號扣款"),
         (.quarterly, 7, .expense, 5, "每季 (1/4/7/10月) 5 號扣款"),
+        // 每週(上游 `e4555a7`):照 web 的 `formatScheduleLabel`,「每週一扣款」;星期幾超出範圍當週一。
+        (.weekly, 1, .expense, 1, "每週一扣款"),
+        (.weekly, 1, .income, 5, "每週五入帳"),
+        (.weekly, 1, .expense, 7, "每週日扣款"),
+        (.weekly, 1, .expense, 9, "每週一扣款"),
     ])
     func scheduleText(cycle: RecurringCycle, month: Int, type: TransactionType, day: Int, expected: String) {
         let item = RecurringItem(
@@ -62,6 +67,17 @@ struct RecurringTests {
         )
 
         #expect(item.scheduleText == expected)
+    }
+
+    @Test("每週項目：週期標示「每週」,金額下方的每月平均是每週金額 × 4")
+    func weeklyAmortizationText() {
+        let item = RecurringItem(
+            id: RecurringItemID("w"), name: "早餐", type: .expense, amount: Money(700), cycle: .weekly, dayOfCycle: 5,
+            accountID: nil, accountName: nil
+        )
+        #expect(item.cycle.label == "每週")
+        #expect(item.amortizationText == "$2,800／月")
+        #expect(item.spokenText.contains("每週五扣款"))
     }
 
     @Test("舊資料沒有繳費月份時(預設 1)，季繳是 1/4/7/10 月、年繳是 1 月")

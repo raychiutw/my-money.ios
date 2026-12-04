@@ -47,7 +47,7 @@ extension OverviewModel {
 
     // MARK: 功能入口
 
-    /// 3 個功能入口,順序固定(tab 已有的功能不放,#196):週期收支、儲蓄目標、現金流預測;每格一個關鍵數字。
+    /// 4 個功能入口,順序固定(tab 已有的功能不放,#196、ADR-0013):週期收支、儲蓄目標、現金流預測、預算管理;每格一個關鍵數字。
     /// 資料還沒有或那一項載入失敗時 `value` 是 `nil`。
     public var entries: [OverviewEntry] {
         let amortization = summary?.monthlyAmortization
@@ -59,7 +59,25 @@ extension OverviewModel {
             ),
             goalsEntry,
             forecastEntry,
+            budgetsEntry,
         ]
+    }
+
+    /// 預算管理:目前視角本月剩餘可花，超支時寫超支金額並用警示色;沒有預算寫「尚未設定」(後端算好的摘要)。
+    private var budgetsEntry: OverviewEntry {
+        func make(_ value: String?, spoken: String? = nil, isWarning: Bool = false) -> OverviewEntry {
+            OverviewEntry(
+                .budgets, title: OverviewEntry.Destination.budgets.title, symbolName: "gauge.with.needle",
+                value: value, spokenValue: spoken ?? value, isWarning: isWarning
+            )
+        }
+        guard let budgetSummary else { return make(nil) }
+        guard budgetSummary.effectiveTotal > .zero else { return make("尚未設定") }
+        if budgetSummary.isOver {
+            let over = budgetSummary.totalSpent - budgetSummary.effectiveTotal
+            return make("超支 \(over.formatted())", spoken: "本月超支 \(over.spokenText)", isWarning: true)
+        }
+        return make("剩餘 \(budgetSummary.remaining.formatted())", spoken: "本月剩餘 \(budgetSummary.remaining.spokenText)")
     }
 
     /// 儲蓄目標:已存金額合計加整體達成率(跟儲蓄目標頁同一個算法);還沒有目標寫「尚無目標」。

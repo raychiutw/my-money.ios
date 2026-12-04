@@ -80,7 +80,7 @@ struct AccountDetailScreen: View {
         case .transfer: transfer = model.makeTransfer()
         case .edit: editor = model.makeEditor()
         case .delete: isConfirmingDeletion = true
-        case .pay, .rollover, .reconcile: break
+        case .pay, .rollover, .reconcile, .addReserve, .transferToReserve: break
         }
     }
 }

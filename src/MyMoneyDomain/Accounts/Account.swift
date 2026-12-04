@@ -100,13 +100,32 @@ public struct BankAccount: Hashable, Sendable, Identifiable {
     /// 擁有者(後端的 `user_id`)，判斷誰能編輯、刪除(上游 ADR 0013);資料沒有時是 `nil`。
     public let ownerID: UserID?
 
-    public init(id: AccountID, name: String, colorHex: String, balance: Money, isJointFund: Bool, ownerID: UserID? = nil) {
+    /// 預留金帳戶(上游 ADR 0048):專門存週期支出準備金的子帳戶，餘額不算進可自由花用的現金。
+    public let isReserve: Bool
+
+    /// 所屬主帳戶;沒有是 `nil`。
+    public let parentAccountID: AccountID?
+
+    public init(
+        id: AccountID, name: String, colorHex: String, balance: Money, isJointFund: Bool, ownerID: UserID? = nil,
+        isReserve: Bool = false, parentAccountID: AccountID? = nil
+    ) {
         self.id = id
         self.name = name
         self.colorHex = colorHex
         self.balance = balance
         self.isJointFund = isJointFund
         self.ownerID = ownerID
+        self.isReserve = isReserve
+        self.parentAccountID = parentAccountID
+    }
+
+    /// 同一個帳戶換成新的餘額(其他欄位不變)。
+    public func with(balance: Money) -> BankAccount {
+        BankAccount(
+            id: id, name: name, colorHex: colorHex, balance: balance, isJointFund: isJointFund, ownerID: ownerID,
+            isReserve: isReserve, parentAccountID: parentAccountID
+        )
     }
 }
 
@@ -142,6 +161,10 @@ public struct CreditCard: Hashable, Sendable, Identifiable {
     public let paymentAccountID: AccountID?
     public let paymentAccountName: String?
 
+    /// 看得到的扣款帳戶資訊(上游 `f8b9cae`):扣款活存帳戶的存款餘額與綁定它的卡;沒綁定、綁的是他人私帳活存帳戶
+    /// (後端給 null)、舊的回應沒有欄位時是 `nil`。家庭共同基金全家都看得到。
+    public let paymentAccountStatus: PaymentAccountStatus?
+
     /// 欠款的雙層公私矩陣(上游 ADR 0025):已出帳與未出帳各自的公帳、私帳;後端回應沒有這幾個欄位時是 `nil`。
     public let debtMatrix: DebtMatrix?
 
@@ -175,8 +198,10 @@ public struct CreditCard: Hashable, Sendable, Identifiable {
         isMasked: Bool = false,
         debtMatrix: DebtMatrix? = nil,
         paymentAccountID: AccountID? = nil,
-        paymentAccountName: String? = nil
+        paymentAccountName: String? = nil,
+        paymentAccountStatus: PaymentAccountStatus? = nil
     ) {
+        self.paymentAccountStatus = paymentAccountStatus
         self.paymentAccountID = paymentAccountID
         self.paymentAccountName = paymentAccountName
         self.debtMatrix = debtMatrix
@@ -224,5 +249,34 @@ public struct DebtMatrix: Hashable, Sendable {
         self.billedPersonal = billedPersonal
         self.unbilledShared = unbilledShared
         self.unbilledPersonal = unbilledPersonal
+    }
+}
+
+/// 信用卡預設扣款帳戶的資訊(上游 `f8b9cae`):存款餘額，以及綁定這個活存帳戶的所有卡的已出帳待繳款合計。
+/// 兩個數字都是後端的值;充足度只是把兩者並列比較的顯示判斷(跟 web 一樣)。
+public struct PaymentAccountStatus: Hashable, Sendable {
+    /// 扣款活存帳戶目前的存款餘額。
+    public let balance: Money
+    /// 扣款活存帳戶是否歸屬家庭共同基金。
+    public let isJointFund: Bool
+    /// 綁定這個扣款活存帳戶的信用卡張數(包含這張)。
+    public let boundCardCount: Int
+    /// 綁定這個扣款活存帳戶的所有卡的已出帳待繳款合計。
+    public let boundBilledTotal: Money
+
+    public init(balance: Money, isJointFund: Bool, boundCardCount: Int, boundBilledTotal: Money) {
+        self.balance = balance
+        self.isJointFund = isJointFund
+        self.boundCardCount = boundCardCount
+        self.boundBilledTotal = boundBilledTotal
+    }
+
+    /// 有已出帳待扣款(合計大於 0)才談得上充足或不足。
+    public var hasBilledDebt: Bool { boundBilledTotal > .zero }
+
+    /// 存款不足的差額:有待扣款而且餘額小於合計時是合計減餘額,否則是 `nil`(充足或沒有待扣款)。
+    public var shortfall: Money? {
+        guard hasBilledDebt, balance < boundBilledTotal else { return nil }
+        return boundBilledTotal - balance
     }
 }

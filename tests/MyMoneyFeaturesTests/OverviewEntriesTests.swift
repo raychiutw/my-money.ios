@@ -67,7 +67,7 @@ struct OverviewEntriesTests {
     func entryCountHasOneSource() async {
         let overview = await loaded()
         #expect(OverviewEntry.Destination.allCases.count == overview.entries.count)
-        #expect(OverviewEntry.Destination.allCases.count == 3)
+        #expect(OverviewEntry.Destination.allCases.count == 4)
     }
 
     @Test("淨可用餘額底下一行組成:現金＋活存帳戶−信用卡待繳,全是後端的值;載入前沒有")
@@ -84,18 +84,37 @@ struct OverviewEntriesTests {
 
     // MARK: 數字磚的兩行明細
 
-    @Test("可支配現金:每月平均與每月預留;當月淨收支:收入與支出;信用卡待繳:張數與最近的繳款日")
+    @Test("可支配現金的組成照後端：有預留金帳戶與剩餘預算時多列這兩項(扣掉的項目都列出來，主數字才對得上)")
+    func disposableCompositionWithReserveAndBudget() async throws {
+        var sources = sources()
+        sources.accounts = InMemoryAccountRepository(
+            accounts: [.cash(SampleAccounts.wallet)] + SampleAccounts.all,
+            summary: BalanceSummary(
+                cashTotal: Money(1500), bankBalanceTotal: Money(50000), mainBankBalanceTotal: Money(42000), reserveBalanceTotal: Money(8000),
+                billedDebtTotal: Money(20000), unbilledDebtTotal: Money(8500), availableBalance: Money(23000),
+                monthlyAmortization: Money(14000), recurringReserveThisMonth: Money(9000), monthlySavingsReserve: Money(5200),
+                monthlyBudget: Money(10000), monthSpent: Money(7000), remainingBudget: Money(3000), disposableCash: Money(-2200)
+            )
+        )
+        let overview = await loaded(sources)
+
+        let tile = try #require(overview.summaryTiles.first)
+        #expect(tile.details == ["預留金 $8,000", "週期待預留 $9,000", "目標預留 $5,200", "預算剩餘 $3,000"])
+        #expect(tile.spokenDetails == "預留金帳戶 8,000 元，週期支出本月待預留 9,000 元，儲蓄目標每月預留 5,200 元，本月剩餘預算 3,000 元")
+    }
+
+    @Test("可支配現金:週期待預留與目標預留(上游 ADR 0046～0048 的組成);當月淨收支:收入與支出;信用卡待繳:張數與最近的繳款日")
     func tileDetails() async {
         let overview = await loaded()
 
         let tiles = overview.summaryTiles
         #expect(tiles.map(\.details) == [
-            ["每月平均 $14,000", "每月預留 $5,200"],
+            ["週期待預留 $14,000", "目標預留 $5,200"],
             ["收入 +$45,000", "支出 −$1,250"],
             ["2 張卡", "最近 5 日繳"],
         ])
         #expect(tiles.map(\.spokenDetails) == [
-            "\(Terms.expenseAmortization) 14,000 元，每月預留 5,200 元",
+            "週期支出本月待預留 14,000 元，儲蓄目標每月預留 5,200 元",
             "收入 45,000 元，支出 1,250 元",
             "2 張信用卡，最近 5 日繳款",
         ])
@@ -138,13 +157,36 @@ struct OverviewEntriesTests {
 
     // MARK: 功能入口
 
-    @Test("入口只有 3 格(tab 已有的功能不放),順序:週期收支、儲蓄目標、現金流預測")
+    @Test("入口 4 格(tab 已有的功能不放;預算管理從統計頁搬來，ADR-0013),順序:週期收支、儲蓄目標、現金流預測、預算管理")
     func entryOrder() async {
         let overview = await loaded()
 
-        #expect(overview.entries.map(\.destination) == [.recurring, .goals, .forecast])
-        #expect(overview.entries.map(\.title) == ["週期收支", "儲蓄目標", "現金流預測"])
-        #expect(Set(overview.entries.map(\.symbolName)).count == 3, "每個入口一個不同的圖示")
+        #expect(overview.entries.map(\.destination) == [.recurring, .goals, .forecast, .budgets])
+        #expect(overview.entries.map(\.title) == ["週期收支", "儲蓄目標", "現金流預測", "預算管理"])
+        #expect(Set(overview.entries.map(\.symbolName)).count == 4, "每個入口一個不同的圖示")
+    }
+
+    @Test("預算管理：超支時寫超支金額、用警示色;還有剩寫剩餘;這個視角沒有預算寫「尚未設定」")
+    func budgetsEntry() async throws {
+        let over = await loaded()
+        let overEntry = try entry(.budgets, in: over)
+        #expect(overEntry.value == "超支 $150")
+        #expect(overEntry.isWarning)
+        #expect(overEntry.spokenText == "預算管理，本月超支 150 元")
+
+        var withTotal = sources()
+        withTotal.statistics = InMemoryStatisticsRepository(
+            expensesByScope: [.all: [CategoryExpense(category: .dining, total: Money(250))]], summaries: [], shares: [],
+            budgets: [Budget(category: .dining, amount: Money(1000), spent: Money(250), isOver: false)]
+        )
+        let remaining = try entry(.budgets, in: await loaded(withTotal))
+        #expect(remaining.value == "剩餘 $750")
+        #expect(!remaining.isWarning)
+        #expect(remaining.spokenText == "預算管理，本月剩餘 750 元")
+
+        var none = sources()
+        none.statistics = InMemoryStatisticsRepository(expensesByScope: [:], summaries: [], shares: [], budgets: [])
+        #expect(try entry(.budgets, in: await loaded(none)).value == "尚未設定")
     }
 
     @Test("每格一個關鍵數字,都來自既有的後端值")
@@ -155,6 +197,7 @@ struct OverviewEntriesTests {
             "每月平均 $14,000",
             "已存 $4,000・2.5%",
             "最低 $53,440・10月5日",
+            "超支 $150",
         ])
     }
 

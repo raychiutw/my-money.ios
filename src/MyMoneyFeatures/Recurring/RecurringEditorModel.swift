@@ -11,11 +11,15 @@ public final class RecurringEditorModel: Submitting {
     public var type: TransactionType = .expense
     public var name = ""
     public var amountText = ""
-    /// 切換週期時，月份超出新週期的範圍就重設為第一項(月繳一律是 1)。
+    /// 切換週期時，月份超出新週期的範圍就重設為第一項(月繳、每週一律是 1);
+    /// 切到每週時，超出 1～7 的日期重設為週一(跟 web 的 `handleCycleChange` 一樣)。
     public var cycle: RecurringCycle = .monthly {
-        didSet { monthOfCycle = cycle.clampedMonth(monthOfCycle) }
+        didSet {
+            monthOfCycle = cycle.clampedMonth(monthOfCycle)
+            dayOfCycle = cycle.clampedDay(dayOfCycle)
+        }
     }
-    /// 扣款日或入帳日(1 到 31)。
+    /// 扣款日或入帳日：每月 1 到 31 號;每週是星期幾 1(週一)到 7(週日)。
     public var dayOfCycle = 1
     /// 繳費月份(`month_of_cycle`，#131):月繳沒有這個欄位(固定 1)，其他週期依 `monthOptions` 選。
     public var monthOfCycle = 1
@@ -77,7 +81,7 @@ public final class RecurringEditorModel: Submitting {
     /// 目前週期的繳費月份選項(文字照上游 web);月繳沒有，不顯示月份欄位。
     public var monthOptions: [RecurringMonthOption] {
         switch cycle {
-        case .monthly: []
+        case .weekly, .monthly: []
         case .bimonthly:
             [
                 RecurringMonthOption(value: 1, title: "單數月（1、3、5、7、9、11月）"),
@@ -96,6 +100,19 @@ public final class RecurringEditorModel: Submitting {
         case .annual: type == .expense ? "扣款月份" : "入帳月份"
         case .bimonthly: "單數或雙數月"
         default: "起算月份"
+        }
+    }
+
+    /// 日期欄位的標籤：每週是「扣款星期／入帳星期」,其他是「扣款日／入帳日」(同 web)。
+    public var dayTitle: String {
+        let action = type == .expense ? "扣款" : "入帳"
+        return cycle == .weekly ? "\(action)星期" : "\(action)日"
+    }
+
+    /// 日期欄位的選項：每週是「每週一」…「每週日」,其他是「1 號」…「31 號」。
+    public var dayOptions: [RecurringDayOption] {
+        cycle.dayChoices.map {
+            RecurringDayOption(value: $0, title: cycle == .weekly ? "每\(RecurringItem.weekdayName($0))" : "\($0) 號")
         }
     }
 
@@ -125,7 +142,7 @@ public final class RecurringEditorModel: Submitting {
         }
         guard let amount = positiveAmount(amountText, label: "每期金額") else { return false }
         let draft = RecurringDraft(
-            name: trimmedName, type: type, amount: amount, cycle: cycle, dayOfCycle: dayOfCycle,
+            name: trimmedName, type: type, amount: amount, cycle: cycle, dayOfCycle: cycle.clampedDay(dayOfCycle),
             monthOfCycle: cycle.clampedMonth(monthOfCycle), accountID: accountID, isShared: isShared
         )
         guard await submitting(failure: "儲存失敗", {
@@ -144,6 +161,14 @@ public final class RecurringEditorModel: Submitting {
 
 /// 繳費月份的一個選項(#131)。
 public struct RecurringMonthOption: Identifiable, Hashable, Sendable {
+    public let value: Int
+    public let title: String
+
+    public var id: Int { value }
+}
+
+/// 扣款日或入帳日的一個選項。
+public struct RecurringDayOption: Identifiable, Hashable, Sendable {
     public let value: Int
     public let title: String
 

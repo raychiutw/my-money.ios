@@ -102,15 +102,15 @@ struct OverviewTests {
         #expect(model().scope == .household)
     }
 
-    @Test("當月淨收支來自當月的收支趨勢(依視角),預算額度帶入明確的當月")
+    @Test("當月淨收支來自當月的收支趨勢(依視角),預算額度帶入明確的當月與視角")
     func monthlyQueries() async {
         let model = model()
         model.scope = .household
 
         await model.load()
 
-        #expect(await statistics.monthlyQueries == [.init(year: 2026, scope: .household)])
-        #expect(await statistics.budgetQueries == [CalendarMonth(year: 2026, month: 9)])
+        #expect(await statistics.monthlyQueries == [.init(year: 2026, scope: .household, excludingSystemCategories: false)], "當月淨收支全量加總，不排除系統分類")
+        #expect(await statistics.budgetQueries == [.init(month: CalendarMonth(year: 2026, month: 9), scope: .household)])
     }
 
     @Test("摘要：淨可用餘額(主數字)、真實可支配現金、當月淨收支")

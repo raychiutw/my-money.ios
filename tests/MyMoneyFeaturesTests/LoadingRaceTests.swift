@@ -13,22 +13,26 @@ private struct GatedStatisticsRepository: StatisticsRepository {
         try await base.categoryExpenses(month: month, scope: scope)
     }
 
-    func monthlySummaries(year: Int, scope: ViewScope) async throws -> [MonthlySummary] {
+    func monthlySummaries(year: Int, scope: ViewScope, excludingSystemCategories: Bool) async throws -> [MonthlySummary] {
         await gate.pass()
         try Task.checkCancellation()
-        return try await base.monthlySummaries(year: year, scope: scope)
+        return try await base.monthlySummaries(year: year, scope: scope, excludingSystemCategories: excludingSystemCategories)
     }
 
     func householdShares(month: CalendarMonth) async throws -> [HouseholdShare] {
         try await base.householdShares(month: month)
     }
 
-    func budgets(month: CalendarMonth) async throws -> [Budget] {
-        try await base.budgets(month: month)
+    func budgets(month: CalendarMonth, scope: ViewScope) async throws -> BudgetOverview {
+        try await base.budgets(month: month, scope: scope)
     }
 
-    func setBudget(_ amount: Money, for category: TransactionCategory, month: CalendarMonth) async throws {
-        try await base.setBudget(amount, for: category, month: month)
+    func setBudget(_ amount: Money, for target: BudgetTarget, isShared: Bool) async throws {
+        try await base.setBudget(amount, for: target, isShared: isShared)
+    }
+
+    func clearBudget(_ target: BudgetTarget, isShared: Bool) async throws {
+        try await base.clearBudget(target, isShared: isShared)
     }
 }
 

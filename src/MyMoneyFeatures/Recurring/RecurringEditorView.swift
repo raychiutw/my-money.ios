@@ -49,7 +49,7 @@ struct RecurringEditorView: View {
                     .tapToFocus($focusedField, equals: .amount)
                 }
 
-                // 週期只有 5 個選項:內嵌選擇列，點一下就選(ADR-0004、#91)。
+                // 週期只有 6 個選項:內嵌選擇列，點一下就選(ADR-0004、#91)。
                 Section("週期") {
                     InlineChoiceRows(RecurringCycle.allCases.map { ($0, $0.pickerLabel) }, selection: $model.cycle)
                 }
@@ -62,10 +62,10 @@ struct RecurringEditorView: View {
                 }
 
                 Section {
-                    // 1～31 號有 31 個選項:推入清單頁，選了自動返回。
-                    Picker(model.type == .expense ? "扣款日" : "入帳日", selection: $model.dayOfCycle) {
-                        ForEach(1...31, id: \.self) { day in
-                            Text("\(day) 號").tag(day)
+                    // 1～31 號有 31 個選項、每週有 7 個:推入清單頁，選了自動返回。
+                    Picker(model.dayTitle, selection: $model.dayOfCycle) {
+                        ForEach(model.dayOptions) { option in
+                            Text(option.title).tag(option.value)
                         }
                     }
                     .navigationLinkStyle()

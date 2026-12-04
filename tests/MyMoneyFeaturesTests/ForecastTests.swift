@@ -11,7 +11,7 @@ struct ForecastTests {
 
     private func loaded(_ repository: InMemoryForecastRepository? = nil) async -> (ForecastModel, InMemoryForecastRepository) {
         let repository = repository ?? InMemoryForecastRepository.sample(today: today)
-        let model = ForecastModel(repository: repository, dataVersion: DataVersion())
+        let model = ForecastModel(repository: repository, dataVersion: DataVersion(), defaults: .isolated())
         await model.load()
         return (model, repository)
     }
@@ -492,4 +492,51 @@ struct ForecastTests {
         #expect(model.spokenText(of: paid) == "房租,10月5日,個人私帳,支出 12,000 元,已繳，不計入預測")
         #expect(model.spokenText(of: open) == "房租,10月5日,個人私帳,支出 12,000 元")
     }
+
+    // MARK: 納入預算預扣(上游 ADR 0046、#375)
+
+    @Test("「納入預算預扣」預設關閉;打開後重抓預測並帶 include_budget,選擇記在 UserDefaults")
+    func includeBudgetToggle() async {
+        let defaults = UserDefaults.isolated()
+        let repository = InMemoryForecastRepository.sample(today: today)
+        let model = ForecastModel(repository: repository, dataVersion: DataVersion(), defaults: defaults)
+        await model.load()
+        #expect(!model.includesBudget)
+        #expect(await repository.requestedBudgetFlags == [false])
+
+        model.includesBudget = true
+        await model.refreshIfStale()
+        #expect(await repository.requestedBudgetFlags == [false, true], "切換後要重抓")
+
+        let again = ForecastModel(repository: repository, dataVersion: DataVersion(), defaults: defaults)
+        #expect(again.includesBudget, "選擇要記住")
+    }
+
+    @Test("購買力試算帶跟預測同一個「納入預算預扣」;切換時清掉舊的試算結果")
+    func purchaseCheckUsesIncludeBudget() async {
+        let (model, repository) = await loaded()
+        model.purchaseAmountText = "1000"
+        await model.checkPurchase()
+        #expect(model.purchaseCheck != nil)
+
+        model.includesBudget = true
+        #expect(model.purchaseCheck == nil, "換了算法，舊的結論不套用")
+        await model.checkPurchase()
+
+        let flags = await repository.checkedBudgetFlags
+        #expect(flags == [false, true])
+    }
+
+    @Test("總覽的預測走勢不納入預算預扣")
+    func overviewForecastExcludesBudget() async {
+        let repository = InMemoryForecastRepository.sample(today: today)
+        let overview = OverviewModel(
+            accounts: InMemoryAccountRepository.sample(), transactions: InMemoryTransactionRepository(transactions: []),
+            statistics: InMemoryStatisticsRepository.sample(month: CalendarMonth(today)), goals: InMemorySavingsGoalRepository.sample(),
+            forecast: repository, dataVersion: DataVersion(), defaults: .isolated(), today: { today }
+        )
+        await overview.load()
+        #expect(await repository.requestedBudgetFlags == [false])
+    }
 }
+

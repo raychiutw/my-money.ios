@@ -11,6 +11,8 @@ public final class RecurringModel: Alerting {
     public private(set) var phase: Phase = .loading
     public private(set) var items: [RecurringItem] = []
     private var amortization: RecurringAmortization = .zero
+    /// 正在送出本期已繳的項目。
+    private var settlingIDs: Set<RecurringItemID> = []
 
     /// 視角(上游 ADR 0016):預設全部;選過的視角記在 UserDefaults，下次沿用。
     public var scope: ViewScope {
@@ -129,6 +131,102 @@ public final class RecurringModel: Alerting {
         permissions?.current.canModify(item) ?? true
     }
 
+    // MARK: 本期已繳(上游 ADR 0047、#376)
+
+    /// 能不能標記本期已繳：跟編輯同一個權限(個人私帳只有建立者;家庭公帳是建立者或家庭管理員)。
+    public func canSettle(_ item: RecurringItem) -> Bool { canModify(item) }
+
+    /// 這一項的本期已繳狀態(後端的 `/recurring/amortize`);還沒載入或舊的後端是 `nil`。
+    public func settlement(for item: RecurringItem) -> RecurringSettlement? {
+        amortization.settlements[item.id]
+    }
+
+    /// 已繳時是 `true`(列的名稱與金額變淡)。
+    public func isSettled(_ item: RecurringItem) -> Bool {
+        settlement(for: item)?.isSettled ?? false
+    }
+
+    /// 列上的已繳狀態，例如「本期已繳・記帳自動匹配」「本期已繳・已豁免預留」「本期已入帳」;
+    /// 每週項目本月只繳了一部分時是「本月已繳 $1,400／$2,800」(上限是後端的 `monthly_share`;web 的卡片沒有寫部分金額);沒繳是 `nil`。
+    public func settlementText(for item: RecurringItem) -> String? {
+        guard let settlement = settlement(for: item) else { return nil }
+        let isIncome = item.type == .income
+        if settlement.isSettled {
+            let head = isIncome ? "本期已入帳" : "本期已繳"
+            switch settlement.source {
+            case .transaction: return "\(head)・記帳自動匹配"
+            case .manual, nil: return isIncome ? head : "\(head)・已豁免預留"
+            }
+        }
+        guard settlement.settledAmount > .zero else { return nil }
+        return "\(isIncome ? "本月已入帳" : "本月已繳") \(settlement.settledAmount.formatted())／\(settlement.monthlyShare.formatted())"
+    }
+
+    /// 滑動動作與選單的標題。
+    public func settleActionTitle(for item: RecurringItem) -> String {
+        let noun = item.type == .income ? "本期已入帳" : "本期已繳"
+        return isSettled(item) ? "取消\(noun)" : "標記\(noun)"
+    }
+
+    /// 金額下方的換算每月平均，例如「$2,000／月」:用後端的 `monthly_share`;還沒有時沿用本機的分攤。
+    /// 只有週期不是每月的週期支出才有。
+    public func amortizationText(for item: RecurringItem) -> String? {
+        guard item.showsMonthlyAmortization else { return nil }
+        return "\((settlement(for: item)?.monthlyShare ?? item.monthlyAmortization).formatted())／月"
+    }
+
+    /// 正在送出已繳的項目：送出期間那一項的動作停用。
+    public func isSettling(_ item: RecurringItem) -> Bool { settlingIDs.contains(item.id) }
+
+    /// 標記或取消本期已繳，月份一律是台灣時間的本月(明確帶，不依賴後端預設)。成功後遞增資料版本並重抓;
+    /// 失敗照顯示後端訊息(例如 403)。
+    public func toggleSettled(_ item: RecurringItem) async {
+        guard canSettle(item), !settlingIDs.contains(item.id) else { return }
+        let settled = !isSettled(item)
+        let month = CalendarMonth(today())
+        settlingIDs.insert(item.id)
+        defer { settlingIDs.remove(item.id) }
+        guard await commit(dataVersion, { try await repository.setSettled(settled, for: item, month: month) }) != nil else { return }
+        await load()
+    }
+
+    // MARK: 一年內週期準備金池(上游 ADR 0047、0048、#378)
+
+    /// 準備金池;舊的後端沒有時是 `nil`(摘要維持原樣)。
+    public var reservePool: RecurringReservePool? { amortization.pool }
+
+    /// 摘要裡本月待預留以外的列;追補與缺口大於 0 才列，缺口用警示色。全部是後端的值。
+    public var reservePoolRows: [ReservePoolRow] {
+        guard let pool = reservePool else { return [] }
+        var rows = [ReservePoolRow(title: "每月平均", amount: monthlyExpense)]
+        if pool.catchupMonthlyAdd > .zero { rows.append(ReservePoolRow(title: "預留不足追補", amount: pool.catchupMonthlyAdd)) }
+        rows += [
+            ReservePoolRow(title: "一年內週期支出", amount: pool.annualTotalExpense),
+            ReservePoolRow(title: "已繳", amount: pool.annualSettledExpense),
+            ReservePoolRow(title: "尚待支付", amount: pool.annualRemainingExpense),
+            ReservePoolRow(title: "預留金帳戶已存", amount: pool.actualReserveBalance),
+        ]
+        if pool.reserveShortfall > .zero {
+            rows.append(ReservePoolRow(title: "預留缺口", amount: pool.reserveShortfall, isWarning: true))
+        }
+        return rows
+    }
+
+    /// 長週期項目列上的準備金提示(沒繳時):應留準備金、前期預留不足往後平攤、調整後本月應預留(有追補時)。
+    public func reserveNotes(for item: RecurringItem) -> [String] {
+        guard let settlement = settlement(for: item), !settlement.isSettled, let fund = settlement.sinkingFund,
+              fund.accumulatedFund > .zero
+        else { return [] }
+        var notes = ["應留準備金 \(fund.accumulatedFund.formatted())(已累 \(fund.accumulatedMonths) 個月)"]
+        if fund.catchupMonthlyAdd > .zero {
+            notes.append(
+                "預留不足 \(fund.shortfall.formatted())・往後平攤 \(fund.remainingMonthsToDue) 個月(+\(fund.catchupMonthlyAdd.formatted())／月)"
+            )
+            if let remaining = settlement.remainingMonthlyShare { notes.append("本月應預留 \(remaining.formatted())") }
+        }
+        return notes
+    }
+
     /// 說明 alert 的標題。
     public let lockAlertTitle = "不能編輯這個週期收支"
 
@@ -182,12 +280,18 @@ extension RecurringItem {
         let action = type == .expense ? "扣款" : "入帳"
         let month = cycle.clampedMonth(monthOfCycle)
         switch cycle {
+        case .weekly: return "每\(Self.weekdayName(cycle.clampedDay(dayOfCycle)))\(action)"
         case .monthly: return "每月 \(dayOfCycle) 號\(action)"
         case .bimonthly: return "\(month == 1 ? "單數月" : "雙數月") \(dayOfCycle) 號\(action)"
         case .quarterly: return "每季 (\(cycle.monthList(from: month, separator: "/"))月) \(dayOfCycle) 號\(action)"
         case .semiannual: return "每半年 (\(cycle.monthList(from: month, separator: "/"))月) \(dayOfCycle) 號\(action)"
         case .annual: return "每年 \(month) 月 \(dayOfCycle) 號\(action)"
         }
+    }
+
+    /// 星期幾(1 = 週一 … 7 = 週日)的名稱，跟 web 的 `WEEKDAY_LABELS` 一樣。
+    public static func weekdayName(_ day: Int) -> String {
+        ["週一", "週二", "週三", "週四", "週五", "週六", "週日"][RecurringCycle.weekly.clampedDay(day) - 1]
     }
 
     /// 週期不是每月的週期支出才顯示分攤平滑;週期收入不顯示。
@@ -209,12 +313,15 @@ extension RecurringItem {
     }
 
     /// VoiceOver 把整列念成一句，例如「年繳保費，週期支出 24,000 元，每年 1 月 15 號扣款，換算每月平均 2,000 元」。
-    public var spokenText: String {
+    public var spokenText: String { spokenText(monthlyShare: nil) }
+
+    /// 同上;換算每月平均有後端的 `monthly_share` 時用它。
+    func spokenText(monthlyShare: Money?) -> String {
         var parts = [name, "\(type == .income ? "週期收入" : "週期支出") \(amount.spokenText)", scheduleText]
         if let ownerName { parts.append("建立者 \(ownerName)") }
         parts.append(OwnershipName.title(isShared: isShared))
         if let accountText { parts.append("帳戶 \(accountText)") }
-        if showsMonthlyAmortization { parts.append("\(Terms.monthlyAverage) \(monthlyAmortization.spokenText)") }
+        if showsMonthlyAmortization { parts.append("\(Terms.monthlyAverage) \((monthlyShare ?? monthlyAmortization).spokenText)") }
         return parts.joined(separator: "，")
     }
 }
@@ -223,6 +330,7 @@ extension RecurringCycle {
     /// 跟 web 的 `CYCLE_LABELS` 一樣。
     public var label: String {
         switch self {
+        case .weekly: "每週"
         case .monthly: "每月"
         case .bimonthly: "每雙月"
         case .quarterly: "每季"
@@ -238,6 +346,13 @@ extension RecurringCycle {
 
     /// 週期選單的文字，例如「每季(3 個月)」。
     public var pickerLabel: String {
-        self == .monthly ? label : "\(label)(\(months) 個月)"
+        self == .monthly || self == .weekly ? label : "\(label)(\(months) 個月)"
     }
+}
+
+/// 週期收支摘要裡準備金池的一列(後端的值)。
+public struct ReservePoolRow: Hashable, Sendable {
+    public let title: String
+    public let amount: Money
+    public var isWarning = false
 }

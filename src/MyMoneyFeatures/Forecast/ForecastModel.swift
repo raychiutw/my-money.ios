@@ -44,6 +44,17 @@ public final class ForecastModel {
         }
     }
 
+    /// 納入預算預扣(上游 ADR 0046):預設關閉，選擇記在 UserDefaults。換了就重抓預測，舊的試算結果清掉。
+    public var includesBudget: Bool {
+        didSet {
+            defaults.set(includesBudget, forKey: Self.includeBudgetKey)
+            purchaseCheck = nil
+            purchaseError = nil
+        }
+    }
+
+    static let includeBudgetKey = "forecast.includeBudget"
+
     public var purchaseAmountText = ""
     public private(set) var purchaseCheck: PurchaseCheck?
     public private(set) var purchaseError: String?
@@ -57,10 +68,18 @@ public final class ForecastModel {
     @ObservationIgnored private let repository: any ForecastRepository
     @ObservationIgnored private let context: SessionContext
     public var dataVersion: DataVersion { context.dataVersion }
-    @ObservationIgnored private var freshness = LoadFreshness<ViewScope>()
+    @ObservationIgnored private var freshness = LoadFreshness<Selection>()
 
-    /// 畫面的 `.task(id:)` 與 `refreshIfStale()` 共用的重載鍵:檢視範圍或資料版本變了就要重載。
-    public var reloadKey: ReloadKey<ViewScope> { ReloadKey(scope: scope, version: dataVersion.value) }
+    /// 檢視範圍:視角加「納入預算預扣」。
+    public struct Selection: Hashable, Sendable {
+        public let scope: ViewScope
+        public let includesBudget: Bool
+    }
+
+    /// 畫面的 `.task(id:)` 與 `refreshIfStale()` 共用的重載鍵:視角、納入預算預扣或資料版本變了就要重載。
+    public var reloadKey: ReloadKey<Selection> {
+        ReloadKey(scope: Selection(scope: scope, includesBudget: includesBudget), version: dataVersion.value)
+    }
     private var defaults: UserDefaults { context.defaults }
     private var locale: Locale { context.locale }
     private var today: () -> CalendarDay { context.today }
@@ -92,6 +111,7 @@ public final class ForecastModel {
         self.repository = repository
         self.context = context
         scope = ScopeMemory<ViewScope>(defaults: context.defaults, key: "forecast.scope").load()
+        includesBudget = context.defaults.bool(forKey: Self.includeBudgetKey)
     }
 
     /// 個別參數的寫法(測試與預覽用),轉成 `SessionContext`。
@@ -213,11 +233,11 @@ public final class ForecastModel {
 
     public func load() async {
         let key = reloadKey
-        let scope = key.scope
+        let (scope, includesBudget) = (key.scope.scope, key.scope.includesBudget)
         do {
-            let loaded = try await repository.forecast(scope: scope)
-            // 被取消(換了視角)或已經過期的結果不套用。
-            guard !Task.isCancelled, scope == self.scope else { return }
+            let loaded = try await repository.forecast(scope: scope, includingBudget: includesBudget)
+            // 被取消(換了視角或開關)或已經過期的結果不套用。
+            guard !Task.isCancelled, scope == self.scope, includesBudget == self.includesBudget else { return }
             forecast = loaded
             // 期程隨日期位移:選好的區間整個落在新的期程之外就回到整個期程，不顯示沒有資料的 $0。
             if let full = fullRange, (rangeStart.map { $0 > full.upperBound } ?? false) || (rangeEnd.map { $0 < full.lowerBound } ?? false) {
@@ -229,7 +249,7 @@ public final class ForecastModel {
             phase = .loaded
         } catch {
             // 被取消的載入不是載入失敗;下一次載入會更新畫面。
-            guard !Task.isCancelled, scope == self.scope else { return }
+            guard !Task.isCancelled, scope == self.scope, includesBudget == self.includesBudget else { return }
             phase = .failure(error)
         }
     }
@@ -274,14 +294,14 @@ public final class ForecastModel {
         }
         isChecking = true
         defer { isChecking = false }
-        let scope = scope
+        let (scope, includesBudget) = (scope, includesBudget)
         do {
-            let check = try await repository.checkPurchase(amount, scope: scope)
-            // 試算期間換了視角:舊視角的結論不套用。
-            guard scope == self.scope else { return }
+            let check = try await repository.checkPurchase(amount, scope: scope, includingBudget: includesBudget)
+            // 試算期間換了視角或開關:舊的結論不套用。
+            guard scope == self.scope, includesBudget == self.includesBudget else { return }
             purchaseCheck = check
         } catch {
-            guard scope == self.scope else { return }
+            guard scope == self.scope, includesBudget == self.includesBudget else { return }
             purchaseCheck = nil
             let message = error.localizedDescription
             purchaseError = message.isEmpty ? "檢查失敗" : message

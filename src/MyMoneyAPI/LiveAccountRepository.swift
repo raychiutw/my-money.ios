@@ -54,6 +54,11 @@ public struct LiveAccountRepository: AccountRepository {
         return dto.message
     }
 
+    public func reconcilePreview(_ id: AccountID) async throws -> ReconcilePreview {
+        let dto: ReconcilePreviewDTO = try await client.get("/accounts/\(id.rawValue)/reconcile-preview")
+        return try dto.preview()
+    }
+
     /// 回應還有 `unbilled`、`shared_debt`、`personal_debt`,畫面會重新載入帳戶，只取訊息。
     public func reconcileUnbilled(_ id: AccountID) async throws -> String {
         let dto: MessageDTO = try await client.send("POST", "/accounts/\(id.rawValue)/reconcile")
@@ -136,6 +141,9 @@ private struct AccountBody: Encodable {
     /// 信用卡的預設扣款帳戶(上游 `3d09060`):只有信用卡會送。後端的 PUT 對「欄位沒送」是保留原值、對 `null` 才是清除,
     /// 所以沒綁定要送**明確的 `null`**——省略欄位使用者就清不掉。現金與活存帳戶完全不送。
     let paymentAccount: PaymentAccountField
+    /// 預留金帳戶(上游 ADR 0048):只有活存帳戶送，`nil` 是不送;主帳戶沒有時送明確的 `null`。
+    let isReserve: Int?
+    let parentAccountID: String?
 
     enum PaymentAccountField {
         case omitted
@@ -150,6 +158,8 @@ private struct AccountBody: Encodable {
         case paymentDueDay = "payment_due_day"
         case paymentAccountID = "payment_account_id"
         case isJoint = "is_joint"
+        case isReserve = "is_reserve"
+        case parentAccountID = "parent_account_id"
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -168,6 +178,14 @@ private struct AccountBody: Encodable {
         }
         try container.encode(color, forKey: .color)
         try container.encode(isJoint, forKey: .isJoint)
+        if let isReserve {
+            try container.encode(isReserve, forKey: .isReserve)
+            if let parentAccountID {
+                try container.encode(parentAccountID, forKey: .parentAccountID)
+            } else {
+                try container.encodeNil(forKey: .parentAccountID)
+            }
+        }
     }
 
     init(_ draft: AccountDraft) {
@@ -183,6 +201,8 @@ private struct AccountBody: Encodable {
             color = wallet.colorHex
             isJoint = wallet.isJointFund ? 1 : 0
             paymentAccount = .omitted
+            isReserve = nil
+            parentAccountID = nil
         case .bank(let bank):
             type = "bank"
             name = bank.name
@@ -194,6 +214,8 @@ private struct AccountBody: Encodable {
             color = bank.colorHex
             isJoint = bank.isJointFund ? 1 : 0
             paymentAccount = .omitted
+            isReserve = bank.isReserve ? 1 : 0
+            parentAccountID = bank.parentAccountID?.rawValue
         case .creditCard(let card):
             type = "credit_card"
             name = card.name
@@ -204,6 +226,8 @@ private struct AccountBody: Encodable {
             paymentDueDay = card.paymentDueDay
             color = card.colorHex
             isJoint = card.isJointFund ? 1 : 0
+            isReserve = nil
+            parentAccountID = nil
             switch card.paymentAccount {
             case .unchanged: paymentAccount = .omitted
             case .none: paymentAccount = .cleared
@@ -236,6 +260,11 @@ private struct AccountDTO: Decodable {
     /// 預設扣款帳戶(上游 `3d09060`):ID 與名稱;沒綁定是 null,綁定的活存帳戶被刪除後只剩 ID。舊的回應沒有這兩個欄位。
     let paymentAccountID: String?
     let paymentAccountName: String?
+    /// 扣款帳戶資訊(上游 `f8b9cae`):沒綁定、綁的是他人私帳活存帳戶時四個欄位都是 null,舊的回應沒有。
+    let paymentAccountBalance: Decimal?
+    let paymentAccountIsJoint: Int?
+    let paymentAccountBoundCount: Int?
+    let paymentAccountBoundBilledTotal: Decimal?
     /// 欠款雙層矩陣(上游 ADR 0025,`a4c0f4b` 起);舊的回應沒有，四個欄位都有才算有。
     let billedSharedDebt: Decimal?
     let billedPersonalDebt: Decimal?
@@ -245,6 +274,9 @@ private struct AccountDTO: Decodable {
     let ownerName: String?
     /// 他人的個人信用卡在公帳範圍經過脫敏(上游 ADR 0015);沒有這個欄位時是 `nil`。
     let isMasked: LenientBool?
+    /// 預留金帳戶(0/1)與所屬主帳戶(上游 ADR 0048);舊的回應沒有。
+    let isReserve: Int?
+    let parentAccountID: String?
 
     enum CodingKeys: String, CodingKey {
         case id, name, type, balance, unbilled, color
@@ -255,6 +287,10 @@ private struct AccountDTO: Decodable {
         case personalDebt = "personal_debt"
         case paymentAccountID = "payment_account_id"
         case paymentAccountName = "payment_account_name"
+        case paymentAccountBalance = "payment_account_balance"
+        case paymentAccountIsJoint = "payment_account_is_joint"
+        case paymentAccountBoundCount = "payment_account_bound_count"
+        case paymentAccountBoundBilledTotal = "payment_account_bound_billed_total"
         case billedSharedDebt = "billed_shared_debt"
         case billedPersonalDebt = "billed_personal_debt"
         case unbilledSharedDebt = "unbilled_shared_debt"
@@ -263,6 +299,8 @@ private struct AccountDTO: Decodable {
         case statementDay = "statement_day"
         case paymentDueDay = "payment_due_day"
         case isJoint = "is_joint"
+        case isReserve = "is_reserve"
+        case parentAccountID = "parent_account_id"
     }
 
     private var debtMatrix: DebtMatrix? {
@@ -270,6 +308,17 @@ private struct AccountDTO: Decodable {
         return DebtMatrix(
             billedShared: Money(billedSharedDebt), billedPersonal: Money(billedPersonalDebt),
             unbilledShared: Money(unbilledSharedDebt), unbilledPersonal: Money(unbilledPersonalDebt)
+        )
+    }
+
+    /// 有存款餘額才算看得到扣款帳戶;張數與合計缺了就當作只有這張卡、合計是這張卡的已出帳(web 的退路)。
+    private var paymentAccountStatus: PaymentAccountStatus? {
+        guard let paymentAccountBalance else { return nil }
+        return PaymentAccountStatus(
+            balance: Money(paymentAccountBalance),
+            isJointFund: paymentAccountIsJoint == 1,
+            boundCardCount: paymentAccountBoundCount ?? 1,
+            boundBilledTotal: Money(paymentAccountBoundBilledTotal ?? balance)
         )
     }
 
@@ -288,7 +337,9 @@ private struct AccountDTO: Decodable {
                 colorHex: color,
                 balance: Money(balance),
                 isJointFund: isJoint == 1,
-                ownerID: userID.map(UserID.init)
+                ownerID: userID.map(UserID.init),
+                isReserve: isReserve == 1,
+                parentAccountID: parentAccountID.map(AccountID.init)
             ))
         case "credit_card":
             return .creditCard(CreditCard(
@@ -309,7 +360,8 @@ private struct AccountDTO: Decodable {
                 debtMatrix: debtMatrix,
                 paymentAccountID: paymentAccountID.flatMap { $0.isEmpty ? nil : AccountID($0) },
                 // 空字串名稱當作沒有名稱(懸空)。
-                paymentAccountName: paymentAccountName.flatMap { $0.isEmpty ? nil : $0 }
+                paymentAccountName: paymentAccountName.flatMap { $0.isEmpty ? nil : $0 },
+                paymentAccountStatus: paymentAccountStatus
             ))
         default:
             return nil
@@ -322,22 +374,35 @@ private struct BalanceSummaryDTO: Decodable {
     /// `bd0507b` 才有;以前的後端沒有這個欄位，也就沒有現金錢包。
     let cashTotal: Decimal?
     let bankTotal: Decimal
+    /// 上游 ADR 0046～0048(`7e8c933`、`270cdaa`、`159cbc3`)起的欄位;舊的回應沒有。
+    let mainBankTotal: Decimal?
+    let reserveBankTotal: Decimal?
     let ccBilled: Decimal
     let ccUnbilled: Decimal
     let available: Decimal
     let monthlyFixed: Decimal
+    let remainingMonthlyFixed: Decimal?
     let monthlyGoals: Decimal
+    let monthlyBudget: Decimal?
+    let monthSpent: Decimal?
+    let remainingBudget: Decimal?
     let disposable: Decimal
 
     var summary: BalanceSummary {
         BalanceSummary(
             cashTotal: Money(cashTotal ?? 0),
             bankBalanceTotal: Money(bankTotal),
+            mainBankBalanceTotal: mainBankTotal.map(Money.init),
+            reserveBalanceTotal: Money(reserveBankTotal ?? 0),
             billedDebtTotal: Money(ccBilled),
             unbilledDebtTotal: Money(ccUnbilled),
             availableBalance: Money(available),
             monthlyAmortization: Money(monthlyFixed),
+            recurringReserveThisMonth: remainingMonthlyFixed.map(Money.init),
             monthlySavingsReserve: Money(monthlyGoals),
+            monthlyBudget: Money(monthlyBudget ?? 0),
+            monthSpent: Money(monthSpent ?? 0),
+            remainingBudget: Money(remainingBudget ?? 0),
             disposableCash: Money(disposable)
         )
     }
