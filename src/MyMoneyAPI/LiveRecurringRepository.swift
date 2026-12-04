@@ -10,9 +10,11 @@ public struct LiveRecurringRepository: RecurringRepository {
     }
 
     /// 一律明確帶 `scope`(`all` 也帶)，不依賴後端的預設範圍。
+    /// 收支類型或週期不認得的那一筆略過，其餘照常(清單裡有家人建立的項目，別的 client 用了新的週期不能讓整頁失敗);
+    /// 其他回應仍然是看不懂就整份丟 `unreadableResponse`(#231)。
     public func items(scope: ViewScope) async throws -> [RecurringItem] {
         let dtos: [RecurringItemDTO] = try await client.get("/recurring", query: [URLQueryItem(name: "scope", value: scope.rawValue)])
-        return try dtos.map { try $0.item() }
+        return dtos.compactMap { $0.item() }
     }
 
     public func amortization(scope: ViewScope) async throws -> RecurringAmortization {
@@ -69,9 +71,10 @@ private struct RecurringItemDTO: Decodable {
         case monthOfCycle = "month_of_cycle"
     }
 
-    func item() throws -> RecurringItem {
+    /// 收支類型或週期不認得時是 `nil`。
+    func item() -> RecurringItem? {
         guard let type = TransactionType(rawValue: type), let cycle = RecurringCycle(rawValue: cycle) else {
-            throw RepositoryError.unreadableResponse
+            return nil
         }
         return RecurringItem(
             id: RecurringItemID(id),

@@ -22,4 +22,31 @@ struct RecurringCycleTests {
     func clamping(cycle: RecurringCycle, month: Int, expected: Int) {
         #expect(cycle.clampedMonth(month) == expected)
     }
+
+    // MARK: 每週(上游 `e4555a7`，#232～#234)
+
+    @Test("每週沒有繳費月份(固定 1);扣款日是星期幾 1～7(週一～週日)")
+    func weeklyChoices() {
+        #expect(RecurringCycle.weekly.monthChoices == [1])
+        #expect(RecurringCycle.weekly.dayChoices == Array(1...7))
+        #expect(RecurringCycle.monthly.dayChoices == Array(1...31))
+        #expect(RecurringCycle.annual.dayChoices == Array(1...31))
+    }
+
+    @Test("切到每週時，超出 1～7 的日期重設為週一(1),範圍內的保留;其他週期 1～31", arguments: [
+        (RecurringCycle.weekly, 5, 5), (.weekly, 7, 7), (.weekly, 8, 1), (.weekly, 31, 1), (.weekly, 0, 1),
+        (.monthly, 31, 31), (.monthly, 32, 1),
+    ])
+    func dayClamping(cycle: RecurringCycle, day: Int, expected: Int) {
+        #expect(cycle.clampedDay(day) == expected)
+    }
+
+    @Test("每週項目的每月平均是每週金額 × 4(後端與 web 的除數 0.25)")
+    func weeklyMonthlyAmortization() {
+        let item = RecurringItem(
+            id: RecurringItemID("w"), name: "早餐", type: .expense, amount: Money(700), cycle: .weekly, dayOfCycle: 5,
+            accountID: nil, accountName: nil
+        )
+        #expect(item.monthlyAmortization == Money(2800))
+    }
 }

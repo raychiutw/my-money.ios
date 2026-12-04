@@ -166,20 +166,18 @@ struct MalformedResponseTranslationTests {
         }
     }
 
-    @Test("週期收支的收支類型不認得")
+    @Test("週期收支的收支類型不認得:只略過那一筆，其餘照常")
     func recurringType() async throws {
-        try reply("recurring-list.json", replacing: "\"type\":\"expense\"", with: "\"type\":\"gift\"", all: true)
-        await #expect(throws: RepositoryError.unreadableResponse) {
-            _ = try await LiveRecurringRepository(client: client).items(scope: .all)
-        }
+        try reply("recurring-list.json", replacing: "\"type\":\"income\"", with: "\"type\":\"gift\"")
+        let items = try await LiveRecurringRepository(client: client).items(scope: .all)
+        #expect(items.map(\.name) == ["房租", "年繳保費"])
     }
 
-    @Test("週期收支的週期不認得")
+    @Test("週期收支的週期不認得:只略過那一筆，其餘照常(家人在別的 client 用了新的週期，不能讓整頁失敗)")
     func recurringCycle() async throws {
-        try reply("recurring-list.json", replacing: "\"cycle\":\"monthly\"", with: "\"cycle\":\"weekly\"", all: true)
-        await #expect(throws: RepositoryError.unreadableResponse) {
-            _ = try await LiveRecurringRepository(client: client).items(scope: .all)
-        }
+        try reply("recurring-list.json", replacing: "\"cycle\":\"annual\"", with: "\"cycle\":\"fortnightly\"")
+        let items = try await LiveRecurringRepository(client: client).items(scope: .all)
+        #expect(items.map(\.name) == ["房租", "薪水"])
     }
 
     @Test("收支類型不認得(收支明細、每月統計)")

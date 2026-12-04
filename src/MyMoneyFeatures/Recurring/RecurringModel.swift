@@ -182,12 +182,18 @@ extension RecurringItem {
         let action = type == .expense ? "扣款" : "入帳"
         let month = cycle.clampedMonth(monthOfCycle)
         switch cycle {
+        case .weekly: return "每\(Self.weekdayName(cycle.clampedDay(dayOfCycle)))\(action)"
         case .monthly: return "每月 \(dayOfCycle) 號\(action)"
         case .bimonthly: return "\(month == 1 ? "單數月" : "雙數月") \(dayOfCycle) 號\(action)"
         case .quarterly: return "每季 (\(cycle.monthList(from: month, separator: "/"))月) \(dayOfCycle) 號\(action)"
         case .semiannual: return "每半年 (\(cycle.monthList(from: month, separator: "/"))月) \(dayOfCycle) 號\(action)"
         case .annual: return "每年 \(month) 月 \(dayOfCycle) 號\(action)"
         }
+    }
+
+    /// 星期幾(1 = 週一 … 7 = 週日)的名稱，跟 web 的 `WEEKDAY_LABELS` 一樣。
+    public static func weekdayName(_ day: Int) -> String {
+        ["週一", "週二", "週三", "週四", "週五", "週六", "週日"][RecurringCycle.weekly.clampedDay(day) - 1]
     }
 
     /// 週期不是每月的週期支出才顯示分攤平滑;週期收入不顯示。
@@ -223,6 +229,7 @@ extension RecurringCycle {
     /// 跟 web 的 `CYCLE_LABELS` 一樣。
     public var label: String {
         switch self {
+        case .weekly: "每週"
         case .monthly: "每月"
         case .bimonthly: "每雙月"
         case .quarterly: "每季"
@@ -238,6 +245,6 @@ extension RecurringCycle {
 
     /// 週期選單的文字，例如「每季(3 個月)」。
     public var pickerLabel: String {
-        self == .monthly ? label : "\(label)(\(months) 個月)"
+        self == .monthly || self == .weekly ? label : "\(label)(\(months) 個月)"
     }
 }

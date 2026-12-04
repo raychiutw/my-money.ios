@@ -364,3 +364,13 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | fixture | 請求 | HTTP | 用來驗證 |
 |---|---|---|---|
 | `accounts-rollover-preview-empty.json`(重錄) | `GET /accounts/:id/rollover-preview`,「iOS 測試小額卡」 | 200 | `transactions: []`;區間 10/2～11/1 |
+
+### 對齊上游 `63d438c`(2026-12-04,#370)
+
+| fixture | 請求 | HTTP | 用來驗證 |
+|---|---|---|---|
+| `recurring-create-weekly.json` | `POST /recurring`,週期支出「iOS 測試每週早餐」700,每週五(`cycle: weekly`、`day_of_cycle: 5`),錄完刪除 | 201 | 回傳 `cycle: weekly`、`month_of_cycle: 1` |
+| `recurring-list-weekly.json` | `GET /recurring?scope=all`,上面那項加上暫時建立的信用卡「iOS 測試週期卡」(結帳日 8、繳款日 18)與綁它的每週二 90「iOS 測試每週串流」 | 200 | 每週項目的 `day_of_cycle` 是星期幾 |
+| `recurring-amortize-weekly.json` | `GET /recurring/amortize?scope=all`,同上 | 200 | 每週項目的 `monthly_share` 是 × 4(2800、360);上游 ADR 0047、0048 的準備金欄位(`remaining_monthly_expense`、`catchup_monthly_add`、`reserve_shortfall`…) |
+| `forecast-weekly-credit-card.json` | `GET /forecast?scope=all`,同上(錄完把兩個週期項目與信用卡都刪掉) | 200 | 每週五各一筆;綁卡的每週刷卡平移到繳款日，每次刷卡一筆，`event_key` 帶原刷卡日、名稱帶「MM/DD 刷」 |
+

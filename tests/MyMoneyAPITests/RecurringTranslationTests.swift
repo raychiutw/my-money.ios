@@ -42,6 +42,36 @@ struct RecurringTranslationTests {
         #expect(items[2].type == .income)
     }
 
+    @Test("讀到每週項目(上游 `e4555a7`):cycle weekly、day_of_cycle 是星期幾")
+    func listDecodesWeekly() async throws {
+        try stub.reply(status: 200, fixture: "recurring-list-weekly.json")
+
+        let items = try await repository.items(scope: .all)
+
+        try #require(items.count == 5)
+        let breakfast = try #require(items.first { $0.name == "iOS 測試每週早餐" })
+        #expect(breakfast.cycle == .weekly)
+        #expect(breakfast.dayOfCycle == 5)
+        #expect(breakfast.monthOfCycle == 1)
+        let streaming = try #require(items.first { $0.name == "iOS 測試每週串流" })
+        #expect(streaming.cycle == .weekly)
+        #expect(streaming.accountName == "iOS 測試週期卡")
+    }
+
+    @Test("新增每週項目送 cycle weekly 與星期幾")
+    func createWeeklySendsWeekday() async throws {
+        try stub.reply(status: 201, fixture: "recurring-create-weekly.json")
+
+        try await repository.create(RecurringDraft(
+            name: "iOS 測試每週早餐", type: .expense, amount: Money(700), cycle: .weekly, dayOfCycle: 5, accountID: nil
+        ))
+
+        let sent = try body(stub.requests.first)
+        #expect(sent["cycle"] as? String == "weekly")
+        #expect(sent["day_of_cycle"] as? Int == 5)
+        #expect(sent["month_of_cycle"] as? Int == 1)
+    }
+
     @Test("讀到繳費月份(month_of_cycle):月繳與舊資料是 1，季繳可以是 2")
     func listDecodesMonthOfCycle() async throws {
         try stub.reply(status: 200, fixture: "recurring-list-with-month.json")

@@ -9,8 +9,10 @@ public struct RecurringItemID: Hashable, Sendable {
     }
 }
 
-/// 週期收支的週期。raw value 是後端的 `cycle`。
+/// 週期收支的週期。raw value 是後端的 `cycle`;順序跟 web 的選單一樣(每週在最前面)。
 public enum RecurringCycle: String, CaseIterable, Hashable, Sendable {
+    /// 每週(上游 `e4555a7`):`day_of_cycle` 是星期幾(1 = 週一 … 7 = 週日),沒有繳費月份。
+    case weekly
     case monthly
     case bimonthly
     case quarterly
@@ -18,7 +20,7 @@ public enum RecurringCycle: String, CaseIterable, Hashable, Sendable {
     case annual
 
     /// 可選的繳費月份(`month_of_cycle`，上游 ADR 0012):從哪一個月開始算，之後每隔一期扣款一次。
-    /// 月繳固定 1;雙月繳 1–2(單數月、雙數月);季繳 1–3;半年繳 1–6;年繳 1–12。
+    /// 每週與月繳固定 1;雙月繳 1–2(單數月、雙數月);季繳 1–3;半年繳 1–6;年繳 1–12。
     public var monthChoices: [Int] { Array(1...months) }
 
     /// 切換週期時的月份:不在新週期範圍內就重設為第一項(1)，範圍內的保留(跟 web 的 `handleCycleChange` 一樣)。
@@ -26,15 +28,28 @@ public enum RecurringCycle: String, CaseIterable, Hashable, Sendable {
         monthChoices.contains(month) ? month : monthChoices[0]
     }
 
-    /// 一期有幾個月。
+    /// 可選的扣款日或入帳日：每週是星期幾 1～7,其他是每月 1～31 號。
+    public var dayChoices: [Int] { self == .weekly ? Array(1...7) : Array(1...31) }
+
+    /// 切換週期時的日期：不在範圍內就重設為 1(每週是週一，跟 web 一樣),範圍內的保留。
+    public func clampedDay(_ day: Int) -> Int {
+        dayChoices.contains(day) ? day : 1
+    }
+
+    /// 繳費月份之間隔幾個月(每週當成 1,只用來排月份，每週沒有月份)。
     public var months: Int {
         switch self {
-        case .monthly: 1
+        case .weekly, .monthly: 1
         case .bimonthly: 2
         case .quarterly: 3
         case .semiannual: 6
         case .annual: 12
         }
+    }
+
+    /// 換算每月平均的除數(後端與 web 的 `CYCLE_MONTHS`):每週是 0.25,也就是每週金額 × 4。
+    public var monthsPerPeriod: Decimal {
+        self == .weekly ? Decimal(string: "0.25")! : Decimal(months)
     }
 }
 
@@ -88,9 +103,9 @@ public struct RecurringItem: Hashable, Sendable, Identifiable {
         self.ownerName = ownerName
     }
 
-    /// 分攤平滑：每期金額平均到每個月(跟 web 一樣是 `amount / 月數`)。
+    /// 分攤平滑：每期金額平均到每個月(跟 web 一樣是 `amount / 月數`;每週是 × 4)。
     public var monthlyAmortization: Money {
-        Money(amount.amount / Decimal(cycle.months))
+        Money(amount.amount / cycle.monthsPerPeriod)
     }
 }
 
