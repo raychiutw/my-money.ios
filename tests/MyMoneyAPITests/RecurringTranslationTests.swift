@@ -316,6 +316,23 @@ struct RecurringTranslationTests {
         #expect(try stub.requests.allSatisfy { try body($0)["settled"] as? Bool == false })
     }
 
+    @Test("取消每週項目的本期已繳:月份 key 加上本月每一個那個星期幾的日期 key(預測頁可以逐週勾)")
+    func unsettleWeekly() async throws {
+        try stub.reply(status: 200, fixture: "forecast-settle-off.json")
+        let friday = RecurringItem(
+            id: RecurringItemID("weekly-id"), name: "早餐", type: .expense, amount: Money(700), cycle: .weekly, dayOfCycle: 5,
+            accountID: nil, accountName: nil
+        )
+
+        try await repository.setSettled(false, for: friday, month: CalendarMonth(year: 2026, month: 12))
+
+        let keys = try stub.requests.map { try body($0)["event_key"] as? String }
+        #expect(keys == [
+            "recurring:weekly-id:2026-12", "recurring:weekly-id:2026-12-04", "recurring:weekly-id:2026-12-11",
+            "recurring:weekly-id:2026-12-18", "recurring:weekly-id:2026-12-25",
+        ])
+    }
+
     @Test("找不到項目時原樣傳遞後端訊息")
     func settleMissing() async throws {
         try stub.reply(status: 404, fixture: "recurring-settle-missing.json")

@@ -60,3 +60,126 @@ struct StatementRolloverTests {
         #expect(dataVersion.value == 1)
     }
 }
+
+@MainActor
+@Suite("信用卡扣款還款")
+struct CardPaymentTests {
+    private let dataVersion = DataVersion()
+    private let today = CalendarDay(year: 2026, month: 9, day: 28)
+
+    private let empty = BankAccount(id: AccountID("empty"), name: "空的帳戶", colorHex: "#A8D8EA", balance: .zero, isJointFund: false)
+    private let salary = BankAccount(id: AccountID("salary"), name: "薪轉戶", colorHex: "#A8D8EA", balance: Money(2000), isJointFund: false)
+    private let joint = BankAccount(id: AccountID("joint"), name: "家庭共同基金", colorHex: "#A8D8EA", balance: Money(50000), isJointFund: true)
+
+    private func card(billed: Int = 12000, unbilled: Int = 7380, shared: Int = 3000, personal: Int = 16380) -> CreditCard {
+        CreditCard(
+            id: AccountID("card"), name: "iOS 測試信用卡", colorHex: "#FFD4A0", billedDebt: Money(Decimal(billed)),
+            unbilledDebt: Money(Decimal(unbilled)), creditLimit: nil, statementDay: 15, paymentDueDay: 5,
+            sharedDebt: Money(Decimal(shared)), personalDebt: Money(Decimal(personal))
+        )
+    }
+
+    private func payment(
+        _ card: CreditCard,
+        preset: CardPaymentModel.Preset = .full,
+        banks: [BankAccount]? = nil,
+        repository: InMemoryAccountRepository = InMemoryAccountRepository(accounts: [], summary: SampleAccounts.summary)
+    ) -> CardPaymentModel {
+        CardPaymentModel(
+            card: card, preset: preset, bankAccounts: banks ?? [empty, salary, joint], repository: repository,
+            dataVersion: dataVersion, today: { today }
+        )
+    }
+
+    @Test("可用餘額：顯示扣款帳戶的餘額，換扣款帳戶就跟著換;沒選時沒有(#78)")
+    func availableBalance() {
+        let model = payment(card())
+
+        #expect(model.availableBalance == nil, "還沒選扣款帳戶，不該有可用餘額")
+        model.bankAccountID = salary.id
+        #expect(model.availableBalance == salary.balance)
+        model.bankAccountID = joint.id
+        #expect(model.availableBalance == joint.balance)
+        model.bankAccountID = nil
+        #expect(model.availableBalance == nil)
+    }
+
+    @Test("從「繳款」的三個項目打開，帶入不同的金額、歸屬與備註(web 的 handleOpenPay,備註照上游 97f4789 的寫法:半形括號、括號前有空格)", arguments: [
+        (CardPaymentModel.Preset.shared, "3000", true, "扣繳【iOS 測試信用卡】卡費 (家庭公帳代墊)"),
+        (CardPaymentModel.Preset.personal, "16380", false, "扣繳【iOS 測試信用卡】卡費 (個人私帳)"),
+        // 全額結清:公私都有欠款、沒帶入扣款帳戶、個人卡 → 個人私帳(上游 `b3e0c92`,規則見 FullPaymentOwnershipTests)。
+        (CardPaymentModel.Preset.full, "19380", false, "扣繳【iOS 測試信用卡】卡費 (全額)"),
+    ])
+    func presets(preset: CardPaymentModel.Preset, amount: String, isShared: Bool, note: String) {
+        let model = payment(card(), preset: preset)
+
+        #expect(model.amountText == amount)
+        #expect(model.isShared == isShared)
+        #expect(model.note == note)
+        #expect(model.date == today)
+        // 扣款帳戶是空的:不再預設「第一個餘額大於 0 的活存帳戶」(上游 ADR 0011，#112)。
+        #expect(model.bankAccountID == nil)
+    }
+
+    @Test("預設金額是 0 時留空")
+    func zeroPresetAmountIsEmpty() {
+        #expect(payment(card(shared: 0, personal: 19380), preset: .shared).amountText == "")
+    }
+
+    @Test("沒綁定預設扣款帳戶時扣款帳戶是空的:不論活存帳戶有沒有餘額，都不預選(綁定時帶入,見 PaymentAccountPrefillTests)")
+    func bankAccountIsNeverPreselected() {
+        #expect(payment(card(), banks: [empty]).bankAccountID == nil)
+        #expect(payment(card(), banks: [salary, joint]).bankAccountID == nil)
+    }
+
+    @Test("驗證：沒選扣款帳戶、金額無效、超過信用卡待繳總額", arguments: [
+        (false, "3000", "請選擇扣款銀行帳戶"),
+        (true, "0", "請輸入有效的繳款金額"),
+        (true, "abc", "請輸入有效的繳款金額"),
+        (true, "1,000", "請輸入有效的繳款金額"),
+        (true, "12.5", "請輸入有效的繳款金額"),
+        (true, "19381", "繳款金額不可超過信用卡待繳總額 $19,380"),
+    ])
+    func validation(hasBank: Bool, amount: String, message: String) async {
+        let repository = InMemoryAccountRepository(accounts: [], summary: SampleAccounts.summary)
+        let model = payment(card(), repository: repository)
+        model.bankAccountID = hasBank ? salary.id : nil
+        model.amountText = amount
+
+        #expect(await model.submit() == .invalid)
+
+        #expect(model.errorMessage == message)
+        #expect(await repository.payments.isEmpty)
+    }
+
+    @Test("扣款帳戶的餘額小於繳款金額時，要先確認才能繼續")
+    func lowBalanceNeedsConfirmation() async throws {
+        let repository = InMemoryAccountRepository(accounts: [], summary: SampleAccounts.summary)
+        let model = payment(card(), repository: repository)
+        model.bankAccountID = salary.id
+        model.amountText = "3000"
+
+        #expect(await model.submit() == .needsConfirmation)
+        #expect(model.lowBalanceConfirmation == "扣款帳戶「薪轉戶」目前餘額是 $2,000,小於繳款金額 $3,000。確定仍要繼續扣款嗎？")
+        #expect(await repository.payments.isEmpty)
+
+        #expect(await model.submit(confirmedLowBalance: true) == .paid)
+        #expect(await repository.payments.count == 1)
+    }
+
+    @Test("成功後送出所選的內容，資料版本遞增;扣款帳戶只列出活存帳戶")
+    func pay() async {
+        let repository = InMemoryAccountRepository(accounts: [], summary: SampleAccounts.summary)
+        let model = payment(card(), preset: .shared, repository: repository)
+        model.bankAccountID = joint.id
+
+        #expect(await model.submit() == .paid)
+
+        #expect(await repository.payments == [CardPayment(
+            bankAccountID: joint.id, creditCardID: AccountID("card"), amount: Money(3000), date: today,
+            note: "扣繳【iOS 測試信用卡】卡費 (家庭公帳代墊)", isShared: true
+        )])
+        #expect(dataVersion.value == 1)
+        #expect(model.bankAccounts.map(\.id) == [empty.id, salary.id, joint.id])
+    }
+}

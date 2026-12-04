@@ -67,7 +67,7 @@ struct RecurringSettlementTests {
         #expect(model.settleActionTitle(for: salary) == "取消本期已入帳")
     }
 
-    @Test("每週項目本月只繳了一部分：寫本月已繳金額")
+    @Test("每週項目本月只繳了一部分：寫本月已繳金額與上限(後端的 monthly_share)")
     func weeklyPartial() async throws {
         let breakfast = RecurringItem(
             id: RecurringItemID("weekly"), name: "早餐", type: .expense, amount: Money(700), cycle: .weekly, dayOfCycle: 5,
@@ -80,7 +80,7 @@ struct RecurringSettlementTests {
         )
         let (model, _) = await loaded(repository)
 
-        #expect(model.settlementText(for: breakfast) == "本月已繳 $1,400")
+        #expect(model.settlementText(for: breakfast) == "本月已繳 $1,400／$2,800")
         #expect(model.amortizationText(for: breakfast) == "$2,800／月", "換算每月平均用後端的 monthly_share")
     }
 

@@ -22,7 +22,7 @@ public struct LiveForecastRepository: ForecastRepository {
             // 上游 `e138bd9` 起 `minDate` 永遠有值(沒有變動時是第一天);更早的版本是空字串，仍然當作沒有。
             minDate: CalendarDay(iso: dto.minDate),
             willOverdraft: dto.willOverdraft,
-            events: try dto.events.map { try $0.event() },
+            events: try dto.events.compactMap { try $0.event() },
             startingBalance: dto.startingBalance.map(Money.init),
             cashTotal: dto.cashTotal.map(Money.init),
             bankTotal: dto.bankTotal.map(Money.init),
@@ -98,8 +98,10 @@ private struct EventDTO: Decodable {
         case runningBalance = "running_balance"
     }
 
-    func event() throws -> ForecastEvent {
-        guard let type = TransactionType(rawValue: type) else { throw RepositoryError.unreadableResponse }
+    /// 收支類型不認得(上游將來新增的)是 `nil`,由清單略過那一筆(#370 清單逐筆容錯):累計結餘與摘要都是後端的值,
+    /// 少一筆不會讓其他數字算錯。日期格式錯仍然整份失敗。
+    func event() throws -> ForecastEvent? {
+        guard let type = TransactionType(rawValue: type) else { return nil }
         return ForecastEvent(
             date: try LiveForecastRepository.day(date), name: name, type: type, amount: Money(amount),
             isShared: (isShared ?? 0) != 0, accountName: accountName,

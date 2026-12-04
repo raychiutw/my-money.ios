@@ -185,7 +185,8 @@ public final class AccountEditorModel: Submitting {
         case .bank:
             .bank(BankAccountDraft(
                 name: name, colorHex: colorHex, balance: Self.money(amountText), isJointFund: isJointFund,
-                isReserve: isReserve, parentAccountID: parentAccountID
+                // 不是預留金就沒有所屬主帳戶(web 取消勾選時也清掉):否則後端照存，web 會把它縮排成子帳戶。
+                isReserve: isReserve, parentAccountID: isReserve ? parentAccountID : nil
             ))
         case .creditCard:
             .creditCard(CreditCardDraft(

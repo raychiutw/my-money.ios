@@ -147,7 +147,7 @@ public final class RecurringModel: Alerting {
     }
 
     /// 列上的已繳狀態，例如「本期已繳・記帳自動匹配」「本期已繳・已豁免預留」「本期已入帳」;
-    /// 每週項目本月只繳了一部分時是「本月已繳 $1,400」;沒繳是 `nil`(跟 web 的徽章一樣)。
+    /// 每週項目本月只繳了一部分時是「本月已繳 $1,400／$2,800」(上限是後端的 `monthly_share`;web 的卡片沒有寫部分金額);沒繳是 `nil`。
     public func settlementText(for item: RecurringItem) -> String? {
         guard let settlement = settlement(for: item) else { return nil }
         let isIncome = item.type == .income
@@ -159,7 +159,7 @@ public final class RecurringModel: Alerting {
             }
         }
         guard settlement.settledAmount > .zero else { return nil }
-        return "\(isIncome ? "本月已入帳" : "本月已繳") \(settlement.settledAmount.formatted())"
+        return "\(isIncome ? "本月已入帳" : "本月已繳") \(settlement.settledAmount.formatted())／\(settlement.monthlyShare.formatted())"
     }
 
     /// 滑動動作與選單的標題。

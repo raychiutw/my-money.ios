@@ -95,6 +95,22 @@ struct ReserveAccountTests {
         #expect(draft.parentAccountID == SampleAccounts.savings.id)
     }
 
+    @Test("取消預留旗標:所屬主帳戶一併清掉(送明確的 null),跟 web 一樣,不會留下掛在主帳戶下的一般活存帳戶")
+    func turningReserveOffClearsParent() async {
+        let (model, repository) = await loaded()
+        let editor = model.makeEditor(addingReserveTo: SampleAccounts.savings)
+        editor.name = "改回一般帳戶"
+        editor.isReserve = false
+        #expect(await editor.save())
+
+        guard case .bank(let draft)? = await repository.createdDrafts.last else {
+            Issue.record("沒有新增活存帳戶")
+            return
+        }
+        #expect(!draft.isReserve)
+        #expect(draft.parentAccountID == nil)
+    }
+
     @Test("編輯器：只有活存帳戶有預留設定;所屬主帳戶的選項是其他不是預留金的活存帳戶")
     func editorFields() async throws {
         let (model, _) = await loaded([.bank(SampleAccounts.savings), .bank(SampleAccounts.meiJointFund), .bank(reserve)])

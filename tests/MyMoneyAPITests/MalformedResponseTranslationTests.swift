@@ -134,12 +134,17 @@ struct MalformedResponseTranslationTests {
 
     // MARK: 不認得的列舉值(#232)
 
-    @Test("預測事件的收支類型不認得")
+    @Test("預測事件的收支類型不認得:只略過那一筆,其餘事件照常(#370:清單逐筆容錯;累計結餘與摘要都是後端的值,少一筆不會算錯)")
     func forecastEventType() async throws {
+        try stub.reply(status: 200, fixture: "forecast.json")
+        let intact = try await LiveForecastRepository(client: client).forecast(scope: .all)
+
         try reply("forecast.json", replacing: "\"type\":\"expense\"", with: "\"type\":\"refund\"", all: true)
-        await #expect(throws: RepositoryError.unreadableResponse) {
-            try await LiveForecastRepository(client: client).forecast(scope: .all)
-        }
+        let forecast = try await LiveForecastRepository(client: client).forecast(scope: .all)
+
+        try #require(intact.events.contains { $0.type == .expense } && intact.events.contains { $0.type == .income })
+        #expect(forecast.events == intact.events.filter { $0.type == .income }, "支出事件都變成看不懂的類型,只剩收入")
+        #expect(forecast.dailyBalances == intact.dailyBalances)
     }
 
     @Test("購買力試算的判定不認得")

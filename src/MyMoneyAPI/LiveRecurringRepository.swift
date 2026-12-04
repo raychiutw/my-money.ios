@@ -24,9 +24,10 @@ public struct LiveRecurringRepository: RecurringRepository {
         return dto.amortization
     }
 
-    /// 標記用 `POST /recurring/:id/settle`。取消在 prod 一律回 500(上游用 `LIKE` 刪除，疑似超過 D1 的 LIKE 樣式長度上限),
-    /// 所以改用預測的單筆已繳(`POST /forecast/settle`)逐一取消後端標記時寫入的兩個 key:
-    /// 月份 key `recurring:<id>:<YYYY-MM>` 與當月扣款日 key `recurring:<id>:<YYYY-MM-DD>`(每週項目沒有，送了也無妨)。見 parity。
+    /// 標記用 `POST /recurring/:id/settle`。取消對每月、每週項目在 prod 一律回 500(上游用 `LIKE` 刪除，樣式超過 D1 的
+    /// 50 bytes 上限,onion523/my-money#259),所以改用預測的單筆已繳(`POST /forecast/settle`)逐一取消:
+    /// 月份 key `recurring:<id>:<YYYY-MM>`,加上當月扣款日 key `recurring:<id>:<YYYY-MM-DD>`(扣款日超過月底取月底);
+    /// 每週項目是本月每一個那個星期幾的日期 key(預測頁可以逐週勾)。見 parity 第 120 項。
     public func setSettled(_ settled: Bool, for item: RecurringItem, month: CalendarMonth) async throws {
         if settled {
             let _: SettleResultDTO = try await client.send(
@@ -34,9 +35,13 @@ public struct LiveRecurringRepository: RecurringRepository {
             )
             return
         }
-        let day = min(max(item.dayOfCycle, 1), month.dayCount)
         let prefix = "recurring:\(item.id.rawValue):\(month.iso)"
-        for key in [prefix, "\(prefix)-\(String(format: "%02d", day))"] {
+        let days: [Int] = if item.cycle == .weekly {
+            (1...month.dayCount).filter { CalendarDay(year: month.year, month: month.month, day: $0).isoWeekday == item.dayOfCycle }
+        } else {
+            [min(max(item.dayOfCycle, 1), month.dayCount)]
+        }
+        for key in [prefix] + days.map({ "\(prefix)-\(String(format: "%02d", $0))" }) {
             let _: ForecastSettleResultDTO = try await client.send(
                 "POST", "/forecast/settle", body: ForecastSettleBody(eventKey: key, settled: false)
             )
