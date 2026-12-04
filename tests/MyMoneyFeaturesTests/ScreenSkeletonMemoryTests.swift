@@ -52,7 +52,7 @@ struct ScreenSkeletonMemoryTests {
         #expect(first.datedGoals.count != 1 || first.undatedGoals.count != 1)
     }
 
-    @Test("統計:預設分類 3、預算 3;載入後記下分類數與預算列數")
+    @Test("統計:預設分類 3;載入後記下分類數(預算搬到預算管理,#373)")
     func statistics() async {
         let defaults = defaults()
         func make() -> StatisticsModel {
@@ -62,11 +62,11 @@ struct ScreenSkeletonMemoryTests {
             )
         }
         let first = make()
-        #expect(first.skeletonCounts == .init(categories: 3, budgets: 3))
+        #expect(first.skeletonCounts == .init(categories: 3))
 
         await first.load()
 
-        #expect(make().skeletonCounts == .init(categories: first.categoryExpenses.count, budgets: first.budgetRows.count))
+        #expect(make().skeletonCounts == .init(categories: first.categoryExpenses.count))
     }
 
     @Test("預測:預設預定收支 3 筆、有起始餘額;載入後記下筆數與有沒有起始餘額")

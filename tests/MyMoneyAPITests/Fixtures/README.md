@@ -135,7 +135,7 @@ scripts/record-fixture.sh <fixture 檔名> <METHOD> <path> [JSON body] [--no-aut
 | `budgets-put-create.json` | `PUT /budgets`,餐飲 5000(新增) | 200 | 回傳設定後的資料列 |
 | `budgets-put-update.json` | `PUT /budgets`,餐飲改成 100(同分類同月份會調整原本那筆) | 200 | 同一個 `id` |
 | `budgets-put-missing-amount.json` | `PUT /budgets`,沒有 `amount` | 400 | 「請填寫所有欄位」原樣傳遞 |
-| `budgets-list.json` | `GET /budgets?month=2026-09`,餐飲 100、購物 1000 設定之後 | 200 | 後端算好的 `spent` 與 `over`(餐飲超支、購物 88%)。預算額度無法刪除，會留在測試帳號的 2026-09 |
+| `budgets-list.json` | `GET /budgets?month=2026-09`,餐飲 100、購物 1000 設定之後 | 200 | 後端算好的 `spent` 與 `over`(餐飲超支、購物 88%)。舊格式(沒有 `summary`),驗證補上分類合計 |
 | `forecast.json` | `GET /forecast`,台灣時間 2026-09-28 早上錄的 | 200 | camelCase;(舊回應)30 天逐日餘額、`minBalance`、`minDate`、`willOverdraft`、預定收支(房租、薪水)。第一天是 2026-09-27,因為當時後端用 UTC 的今天(`bd0507b` 已改用台灣時間) |
 | `forecast-purchase-safe.json` | `POST /forecast/purchase-check {amount: 1000}` | 200 | 放心購買;`affectedGoals` 列出所有有每月預留的儲蓄目標，不管評估結果是哪一種 |
 | `forecast-purchase-caution.json` | 同上 `{amount: 50000}`。錄之前先把「沖繩旅遊」的每月預留暫時改成 20000,錄完改回 5000 | 200 | 審慎評估(`affectsSavings: true`) |
@@ -376,5 +376,12 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | `accounts-balance-reserve-all.json` | `GET /accounts/balance?scope=all` | 200 | 上游 ADR 0046～0048 的新欄位:`mainBankTotal`、`reserveBankTotal`、`remainingMonthlyFixed`(24,000 = 每月平均 14,000 + 追補 10,000)、`monthlyBudget`、`monthSpent`、`remainingBudget`;`disposable` 43,470 = 73,570 − 0 − 24,000 − 5,000 − 1,100 |
 | `accounts-balance-reserve-household.json`、`accounts-balance-reserve-personal.json` | 同上,`scope=household`、`personal` | 200 | 同一組欄位隨視角 |
 | `transactions-summary-monthly-exclude-system.json` | `GET /transactions/summary/monthly?year=2026&scope=all&exclude_system=1`(上游 `5414244`) | 200 | 排除 4 項系統移轉分類：同一年全量是 9 月支出 1,470／收入 1,220、10 月支出 1,600／收入 1,100,排除後只剩 9 月支出 250 |
+| `budgets-list-scope-all.json`、`budgets-list-scope-household.json`、`budgets-list-scope-personal.json` | `GET /budgets?month=2026-12&scope=…`(上游 ADR 0046:原本 2026-09 的單月預算升級成常駐預設，`id` 帶 `_def`) | 200 | 頂層 `summary`;兩層的 `personal_amount`／`shared_amount`、`is_persistent`;家庭視角沒有預算時 `data` 是空的、`summary` 全是 0 |
+| `budgets-list-spent.json` | `GET /budgets?month=2026-09&scope=all` | 200 | 單月預算(`is_persistent: false`)的已花不含系統分類:餐飲已花 250 超支，`summary` 的 `total_spent` 250、`remaining_budget` 850 |
+| `budgets-put-default-personal.json`、`budgets-put-default-shared.json` | `PUT /budgets`,寵物毛孩 2000(私帳)、500(公帳),`month: default` | 200 | 常駐預算的兩層 |
+| `budgets-put-total.json` | `PUT /budgets`,`__TOTAL__` 30000,`month: default`、私帳 | 200 | 每月總預算 |
+| `budgets-list-layers.json` | `GET /budgets?month=2026-12&scope=all`,上面三筆設定之後 | 200 | 寵物毛孩 2500 = 私帳 2000 + 公帳 500;`manual_total_budget` 30000 大於分類合計 3600,有效總預算是 30000 |
+| `budgets-delete.json`、`budgets-delete-total.json` | `DELETE /budgets?category=寵物毛孩&is_shared=1`、`DELETE /budgets?category=__TOTAL__&is_shared=0`(錄完把寵物毛孩私帳也清掉，測試帳號還原成只有餐飲 100、購物 1000) | 200 | `{deleted, category, is_shared}` |
+| `budgets-delete-missing-category.json` | `DELETE /budgets?is_shared=0`(沒有分類) | 400 | 「請指定要清除的預算分類」原樣傳遞 |
 | `bot-bindings-delete-data-message.json` | `DELETE /bot/bindings/fixture-nonexistent-binding`(不存在的 id,不動到資料;上游 `63d438c`) | 200 | 訊息型成功回應改成 `{success, data:{message}, message}`,頂層 `message` 仍在;舊的 `bot-bindings-delete.json` 留著當舊格式 |
 

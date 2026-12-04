@@ -59,6 +59,17 @@ public struct APIClient: Sendable {
         return try decodeData(data)
     }
 
+    /// 送出 GET,回傳 `data` 與 envelope 頂層的 `summary`(例如 `/budgets`,上游 ADR 0046);沒有 `summary` 時是 `nil`。
+    package func get<Payload: Decodable, Summary: Decodable>(
+        _ path: String, query: [URLQueryItem] = [], summary: Summary.Type
+    ) async throws -> (Payload, Summary?) {
+        let data = try await perform("GET", path, query: query, body: nil)
+        guard let envelope = try? JSONDecoder().decode(SummaryEnvelope<Payload, Summary>.self, from: data) else {
+            throw RepositoryError.unreadableResponse
+        }
+        return (envelope.data, envelope.summary)
+    }
+
     /// 送出 GET,原樣回傳 body(例如 `/export/csv` 回的是 `text/csv`,不是 JSON envelope)。
     /// 401 的處理跟其他請求一樣;非 2xx 時，body 若是 `{success: false, error}` 就原樣傳遞訊息。
     package func getRaw(_ path: String, query: [URLQueryItem] = []) async throws -> Data {
@@ -382,6 +393,12 @@ private struct OAuthErrorResponse: Decodable {
 /// 最上層有 `message` 的回應:`{success, message}`。
 private struct TopLevelMessage: Decodable {
     let message: String?
+}
+
+/// 帶摘要的成功回應:`{success: true, data, summary}`。
+private struct SummaryEnvelope<Payload: Decodable, Summary: Decodable>: Decodable {
+    let data: Payload
+    let summary: Summary?
 }
 
 /// 成功回應的 envelope:`{success: true, data}`。

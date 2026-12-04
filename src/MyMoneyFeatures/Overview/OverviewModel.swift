@@ -23,6 +23,8 @@ public final class OverviewModel {
     public private(set) var monthExpense: Money = .zero
     /// 超支警告：每個超支的分類一列(#75),順序跟後端一樣。
     public private(set) var overBudgets: [OverBudget] = []
+    /// 目前視角本月的每月總預算摘要(功能入口「預算管理」的數字);載入失敗是 `nil`。
+    public private(set) var budgetSummary: BudgetSummary?
 
     /// 正在送出「已繳」的事件識別碼(#189):送出期間那一筆的圓圈停用，避免連點。
     public private(set) var settlingKeys: Set<String> = []
@@ -88,8 +90,6 @@ public final class OverviewModel {
     var today: () -> CalendarDay { context.today }
     var locale: Locale { context.locale }
     @ObservationIgnored private var freshness = LoadFreshness<ViewScope>()
-    /// 目前的預算是哪一個月載入的(月份跨過去時要重抓)。
-    @ObservationIgnored private var budgetsMonth: CalendarMonth?
 
     /// 畫面的 `.task(id:)` 與 `refreshIfStale()` 共用的重載鍵:檢視範圍或資料版本變了就要重載。
     public var reloadKey: ReloadKey<ViewScope> { ReloadKey(scope: scope, version: dataVersion.value) }
@@ -227,9 +227,10 @@ public final class OverviewModel {
             async let summary = accountRepository.balanceSummary(scope: scope.accountScope)
             async let accounts = accountRepository.accounts(scope: scope.accountScope)
             async let summaries = statisticsRepository.monthlySummaries(year: month.year, scope: scope)
-            // 預算與儲蓄目標不隨視角變動(上游 2adbc5d、ADR 0023「按需請求」):同一份資料版本、同一個月只換視角時沿用，不重抓。
-            let keepsScopeInvariant = phase == .loaded && freshness.version == key.version && budgetsMonth == month
-            async let budgets = keepsScopeInvariant ? nil : try await statisticsRepository.budgets(month: month)
+            // 儲蓄目標不隨視角變動(上游 2adbc5d、ADR 0023「按需請求」):同一份資料版本只換視角時沿用，不重抓。
+            // 預算上游 ADR 0046 起分公帳與私帳兩層、隨視角變動，每次都抓(#373)。
+            let keepsScopeInvariant = phase == .loaded && freshness.version == key.version
+            async let budgets = statisticsRepository.budgets(month: month, scope: scope)
             // 以下是額外的資料來源(走勢圖、功能入口的關鍵數字):失敗不能讓整個總覽失敗，所以不 throw，失敗就是那一項沒有值。
             async let forecast = Self.fetchForecast(forecastRepository, scope: scope)
             let previousGoals = goals
@@ -245,10 +246,8 @@ public final class OverviewModel {
             let thisMonth = loadedSummaries.first { $0.month == month }
             monthIncome = thisMonth?.income ?? .zero
             monthExpense = thisMonth?.expense ?? .zero
-            if let loadedBudgets {
-                overBudgets = loadedBudgets.filter(\.isOver).map(OverBudget.init)
-                budgetsMonth = month
-            }
+            overBudgets = loadedBudgets.budgets.filter(\.isOver).map(OverBudget.init)
+            budgetSummary = loadedBudgets.summary
             self.goals = loadedGoals
             self.forecast = loadedForecast
             freshness.markLoaded(key)

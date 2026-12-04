@@ -35,23 +35,6 @@ public struct HouseholdShare: Hashable, Sendable {
     }
 }
 
-/// 預算額度(Budget):屬於個人，每個月各自一份，設定後無法刪除。
-public struct Budget: Hashable, Sendable {
-    public let category: TransactionCategory
-    public let amount: Money
-    /// 已花：當月該分類中我記的支出合計，不隨視角改變(後端算好)。
-    public let spent: Money
-    /// 超支：已花超過預算額度(後端算好)。
-    public let isOver: Bool
-
-    public init(category: TransactionCategory, amount: Money, spent: Money, isOver: Bool) {
-        self.category = category
-        self.amount = amount
-        self.spent = spent
-        self.isOver = isOver
-    }
-}
-
 /// 統計(`/transactions/summary/*`)與預算額度(`/budgets`)。
 public protocol StatisticsRepository: Sendable {
     /// 當月各支出分類的合計，依金額由大到小。
@@ -65,11 +48,15 @@ public protocol StatisticsRepository: Sendable {
     /// 當月每位家庭成員的公帳代墊款，由多到少;沒有家庭時是空的。不隨視角改變。
     func householdShares(month: CalendarMonth) async throws -> [HouseholdShare]
 
-    /// 當月設定過的預算額度。
-    func budgets(month: CalendarMonth) async throws -> [Budget]
+    /// 這個月份與視角的預算額度與每月總預算摘要(上游 ADR 0046):常駐預設沿用到每個月，
+    /// 公帳與私帳兩層，全部視角是兩層相加。已花不含系統分類(後端算好)。
+    func budgets(month: CalendarMonth, scope: ViewScope) async throws -> BudgetOverview
 
-    /// 設定(新增或調整)預算額度。
-    func setBudget(_ amount: Money, for category: TransactionCategory, month: CalendarMonth) async throws
+    /// 設定(新增或調整)常駐預算(`month: default`,每個月沿用;同時清掉這一層的單月覆寫)。
+    func setBudget(_ amount: Money, for target: BudgetTarget, isShared: Bool) async throws
+
+    /// 清除這一層(公帳或私帳)的預算，常駐與單月覆寫都清掉。
+    func clearBudget(_ target: BudgetTarget, isShared: Bool) async throws
 }
 
 extension StatisticsRepository {
