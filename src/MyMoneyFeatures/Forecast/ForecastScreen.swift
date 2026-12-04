@@ -98,6 +98,9 @@ struct ForecastScreen: View {
                         .accessibilityIdentifier("forecast.rangeReset")
                 }
             }
+            // 納入預算預扣(上游 ADR 0046、#375):打開後後端在每月月底排入預算預留，購買力試算也一起算。
+            Toggle("納入預算預扣", isOn: $model.includesBudget)
+                .accessibilityIdentifier("forecast.includeBudget")
         }
     }
 

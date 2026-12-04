@@ -9,9 +9,11 @@ public struct LiveForecastRepository: ForecastRepository {
         self.client = client
     }
 
-    /// 一律明確帶 `scope`(`all` 也帶)，不依賴後端的預設範圍。
-    public func forecast(scope: ViewScope) async throws -> CashFlowForecast {
-        let dto: ForecastDTO = try await client.get("/forecast", query: [URLQueryItem(name: "scope", value: scope.rawValue)])
+    /// 一律明確帶 `scope`(`all` 也帶)，不依賴後端的預設範圍;納入預算預扣時多帶 `include_budget=1`。
+    public func forecast(scope: ViewScope, includingBudget: Bool) async throws -> CashFlowForecast {
+        var query = [URLQueryItem(name: "scope", value: scope.rawValue)]
+        if includingBudget { query.append(URLQueryItem(name: "include_budget", value: "1")) }
+        let dto: ForecastDTO = try await client.get("/forecast", query: query)
         return CashFlowForecast(
             dailyBalances: try dto.dailyBalances.map {
                 DailyBalance(date: try Self.day($0.date), balance: Money($0.balance))
@@ -28,9 +30,10 @@ public struct LiveForecastRepository: ForecastRepository {
         )
     }
 
-    public func checkPurchase(_ amount: Money, scope: ViewScope) async throws -> PurchaseCheck {
+    public func checkPurchase(_ amount: Money, scope: ViewScope, includingBudget: Bool) async throws -> PurchaseCheck {
         let dto: PurchaseCheckDTO = try await client.send(
-            "POST", "/forecast/purchase-check", body: PurchaseCheckBody(amount: amount.amount, scope: scope.rawValue)
+            "POST", "/forecast/purchase-check",
+            body: PurchaseCheckBody(amount: amount.amount, scope: scope.rawValue, includeBudget: includingBudget)
         )
         guard let verdict = PurchaseVerdict(rawValue: dto.verdict) else { throw RepositoryError.unreadableResponse }
         return PurchaseCheck(
@@ -127,6 +130,13 @@ private struct SettleDTO: Decodable {
 private struct PurchaseCheckBody: Encodable {
     let amount: Decimal
     let scope: String
+    /// 跟 web 一樣送布林。
+    let includeBudget: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case amount, scope
+        case includeBudget = "include_budget"
+    }
 }
 
 private struct PurchaseCheckDTO: Decodable {

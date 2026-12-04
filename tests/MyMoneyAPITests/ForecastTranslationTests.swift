@@ -341,4 +341,36 @@ struct ForecastTranslationTests {
             try await repository.setSettled(true, forEventKey: "")
         }
     }
+
+    @Test("納入預算預扣(上游 ADR 0046):GET /forecast 帶 include_budget=1,事件多了每月月底的預算預留;不納入時不帶")
+    func includeBudget() async throws {
+        try stub.reply(status: 200, fixture: "forecast-include-budget.json")
+
+        let forecast = try await repository.forecast(scope: .all, includingBudget: true)
+
+        let url = try #require(stub.requests.first?.url)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(Set(items) == [URLQueryItem(name: "scope", value: "all"), URLQueryItem(name: "include_budget", value: "1")])
+        let reserve = try #require(forecast.events.first { $0.key == "budget:all:2026-12" })
+        #expect(reserve.name == "每月預算剩餘預留（2026-12）")
+        #expect(reserve.amount == Money(1100))
+        #expect(reserve.date == CalendarDay(year: 2026, month: 12, day: 31))
+        #expect(reserve.canSettle)
+
+        try stub.reply(status: 200, fixture: "forecast-include-budget.json")
+        _ = try await repository.forecast(scope: .all, includingBudget: false)
+        let plain = try #require(stub.requests.last?.url)
+        #expect(URLComponents(url: plain, resolvingAgainstBaseURL: false)?.queryItems == [URLQueryItem(name: "scope", value: "all")])
+    }
+
+    @Test("購買力試算帶同一個 include_budget(布林，跟 web 一樣)")
+    func purchaseCheckIncludeBudget() async throws {
+        try stub.reply(status: 200, fixture: "forecast-purchase-check-include-budget.json")
+
+        _ = try await repository.checkPurchase(Money(3000), scope: .all, includingBudget: true)
+
+        let body = try #require(stub.requests.first?.httpBody)
+        let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(json["include_budget"] as? Bool == true)
+    }
 }

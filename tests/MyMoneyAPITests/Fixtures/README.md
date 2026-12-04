@@ -383,5 +383,7 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | `budgets-list-layers.json` | `GET /budgets?month=2026-12&scope=all`,上面三筆設定之後 | 200 | 寵物毛孩 2500 = 私帳 2000 + 公帳 500;`manual_total_budget` 30000 大於分類合計 3600,有效總預算是 30000 |
 | `budgets-delete.json`、`budgets-delete-total.json` | `DELETE /budgets?category=寵物毛孩&is_shared=1`、`DELETE /budgets?category=__TOTAL__&is_shared=0`(錄完把寵物毛孩私帳也清掉，測試帳號還原成只有餐飲 100、購物 1000) | 200 | `{deleted, category, is_shared}` |
 | `budgets-delete-missing-category.json` | `DELETE /budgets?is_shared=0`(沒有分類) | 400 | 「請指定要清除的預算分類」原樣傳遞 |
+| `forecast-include-budget.json` | `GET /forecast?scope=all&include_budget=1`(測試帳號有常駐預算餐飲 100、購物 1000) | 200 | 當月月底「每月預算剩餘預留（2026-12）」1,100,之後每月月底「每月預算預留（YYYY-MM）」;`event_key` 是 `budget:all:YYYY-MM`、可以勾已繳 |
+| `forecast-purchase-check-include-budget.json` | `POST /forecast/purchase-check {amount: 3000, scope: all, include_budget: true}` | 200 | 帶 `include_budget` 時回應格式不變 |
 | `bot-bindings-delete-data-message.json` | `DELETE /bot/bindings/fixture-nonexistent-binding`(不存在的 id,不動到資料;上游 `63d438c`) | 200 | 訊息型成功回應改成 `{success, data:{message}, message}`,頂層 `message` 仍在;舊的 `bot-bindings-delete.json` 留著當舊格式 |
 
