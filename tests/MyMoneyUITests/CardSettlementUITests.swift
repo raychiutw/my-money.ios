@@ -282,18 +282,27 @@ final class CardSettlementUITests: XCTestCase {
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
     }
 
-    /// 校準未出帳(#48):從詳細頁，先確認(說明重算的期間、會扣掉刷退和還款實際沖到未出帳款的部分),完成後顯示後端的訊息。
+    /// 校準未出帳(#48,上游 `8ff5179`、#380):先打開唯讀預覽(校準前後與差額、歷史待歸入、仍未出帳的明細),
+    /// 關閉不送出;再打開按「確認」才校準，完成後顯示後端的訊息。
     @MainActor
     func testReconcileUnbilled() throws {
         let app = launchSignedIn()
         openCard("sample-card", named: "iOS 測試信用卡", in: app)
 
         app.chooseFromDetailMenu("校準未出帳")
-        XCTAssertTrue(
-            element(in: app, labelContaining: "會重算還沒出帳的消費（過了結帳日、還沒按「出帳作業」的那一期也算在內），加上延至下期的消費").waitForExistence(timeout: 3),
-            "確認時沒有說明依結帳區間重算(上游 ADR 0020)"
-        )
-        app.buttons["校準"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["reconcilePreview.net"].waitForExistence(timeout: 5), "沒有打開校準預覽")
+        XCTAssertTrue(element(in: app, labelContaining: "偵測到可校準差異").exists, "沒有寫出有差異")
+        XCTAssertTrue(element(in: app, labelContaining: "未出帳款，原帳面 3,500 元，校準後 3,200 元").exists, "沒有校準前後的未出帳款")
+        XCTAssertTrue(element(in: app, labelContaining: "確認校準後將自動歸入已出帳").exists, "沒有歷史待歸入那一區")
+
+        // 關閉:不送出、沒有完成訊息。
+        app.buttons["關閉"].firstMatch.tap()
+        XCTAssertFalse(element(in: app, labelContaining: "已自動校準").waitForExistence(timeout: 1), "關閉預覽不應該校準")
+
+        app.chooseFromDetailMenu("校準未出帳")
+        let submit = app.buttons["reconcilePreview.submit"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 5))
+        submit.tap()
 
         XCTAssertTrue(
             element(in: app, labelContaining: "已自動校準「iOS 測試信用卡」未出帳金額為 NT$ 3,500").waitForExistence(timeout: 5),

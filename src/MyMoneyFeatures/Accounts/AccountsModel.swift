@@ -192,10 +192,10 @@ public final class AccountsModel: Alerting {
         _ = await commit(dataVersion) { try await repository.delete(account.id) }
     }
 
-    /// 信用卡未出帳自動校準(⋯ 選單);成功後顯示後端的訊息，並遞增資料版本。
-    public func reconcile(_ card: CreditCard) async {
-        guard canOperate(card) else { return }
-        if let notice = await commit(dataVersion, { try await repository.reconcileUnbilled(card.id) }) { noticeMessage = notice }
+    /// 校準未出帳的預覽 sheet(⋯ 選單，上游 `8ff5179`):沒有操作權限的卡是 `nil`。
+    public func makeReconcilePreview(for card: CreditCard, locale: Locale = .autoupdatingCurrent) -> ReconcilePreviewModel? {
+        guard canOperate(card) else { return nil }
+        return ReconcilePreviewModel(card: card, repository: repository, dataVersion: dataVersion, locale: locale, today: today)
     }
 
     /// 資料版本或檢視範圍在上一次載入之後改變過，才重新載入。

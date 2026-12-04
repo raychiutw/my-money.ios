@@ -13,7 +13,7 @@ struct CreditCardDetailScreen: View {
     @State private var editor: AccountEditorModel?
     @State private var rollover: StatementRolloverModel?
     @State private var isAskingForStatementDay = false
-    @State private var isConfirmingReconcile = false
+    @State private var reconcile: ReconcilePreviewModel?
     @State private var isConfirmingDeletion = false
     @Environment(\.dismiss) private var dismiss
 
@@ -35,7 +35,7 @@ struct CreditCardDetailScreen: View {
             if !model.menuItems.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        AccountMenuButtons(items: model.menuItems, isReconciling: model.isReconciling, perform: perform)
+                        AccountMenuButtons(items: model.menuItems, perform: perform)
                     } label: {
                         Image(systemName: "ellipsis")
                     }
@@ -62,11 +62,8 @@ struct CreditCardDetailScreen: View {
         .sheet(item: $rollover) { rollover in
             StatementRolloverView(model: rollover) { message in model.noticeMessage = message }
         }
-        .alert("校準未出帳", isPresented: $isConfirmingReconcile) {
-            Button("校準") { Task { await model.reconcile() } }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text(model.reconcileConfirmation)
+        .sheet(item: $reconcile) { reconcile in
+            ReconcilePreviewView(model: reconcile) { message in model.noticeMessage = message }
         }
         .alert("刪除資產帳戶", isPresented: $isConfirmingDeletion) {
             Button("刪除", role: .destructive) { Task { await model.delete() } }
@@ -154,7 +151,7 @@ struct CreditCardDetailScreen: View {
                 rollover = model.makeStatementRollover()
             }
         case .reconcile:
-            isConfirmingReconcile = true
+            reconcile = model.makeReconcilePreview()
         case .edit:
             editor = model.makeEditor()
         case .delete:

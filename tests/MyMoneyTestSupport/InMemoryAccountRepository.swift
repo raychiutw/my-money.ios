@@ -31,12 +31,13 @@ public actor InMemoryAccountRepository: AccountRepository {
 
     public init(
         accounts: [Account], summary: BalanceSummary, statementPreviews: [AccountID: StatementPreview] = [:],
-        gate: Gate? = nil, loadDelay: Duration? = nil, loadDelayStartsAfter: Int = 0
+        reconcilePreviews: [AccountID: ReconcilePreview] = [:], gate: Gate? = nil, loadDelay: Duration? = nil, loadDelayStartsAfter: Int = 0
     ) {
         self.loadDelayStartsAfter = loadDelayStartsAfter
         storedAccounts = accounts
         self.summary = summary
         self.statementPreviews = statementPreviews
+        self.reconcilePreviews = reconcilePreviews
         self.gate = gate
         self.loadDelay = loadDelay
     }
@@ -243,6 +244,40 @@ public actor InMemoryAccountRepository: AccountRepository {
         return "帳單出帳作業完成！本期結算 \(outlook.expenseCount) 筆消費，淨額 NT$ \(outlook.net.backendText) 已轉入已出帳待繳款。\(deferred)"
     }
 
+    /// 校準預覽，依信用卡;沒有指定的卡回帳目一致、沒有明細的預覽(`setReconcilePreview` 指定)。
+    private var reconcilePreviews: [AccountID: ReconcilePreview] = [:]
+
+    /// 校準預覽被查詢的次數。
+    public private(set) var reconcilePreviewFetchCount = 0
+
+    public func setReconcilePreview(_ preview: ReconcilePreview, for id: AccountID) {
+        reconcilePreviews[id] = preview
+    }
+
+    /// 跟後端一樣：沒設結帳日的卡也能預覽(沒有結算區間);找不到卡回後端的訊息。
+    public func reconcilePreview(_ id: AccountID) async throws -> ReconcilePreview {
+        await gate?.pass()
+        try checkCancellationIfGated()
+        reconcilePreviewFetchCount += 1
+        if let failure { throw failure }
+        guard case .creditCard(let card)? = storedAccounts.first(where: { $0.id == id }) else {
+            throw RepositoryError.rejected("信用卡不存在或無權限")
+        }
+        if let preview = reconcilePreviews[id] { return preview }
+        let unchanged = { (money: Money) in ReconcilePreview.Change(current: money, projected: money, difference: .zero) }
+        return ReconcilePreview(
+            period: card.statementDay.map { _ in
+                ReconcilePreview.Period(
+                    start: CalendarDay(year: 2026, month: 9, day: 16), end: CalendarDay(year: 2026, month: 10, day: 15),
+                    previousStatement: CalendarDay(year: 2026, month: 9, day: 15)
+                )
+            },
+            unbilled: unchanged(card.unbilledDebt), billed: unchanged(card.billedDebt), hasChanges: false,
+            expense: .zero, expenseCount: 0, refund: .zero, refundCount: 0, deferredCount: 0,
+            sharedUnbilled: .zero, personalUnbilled: .zero, reimbursedSharedCount: 0, priorSettleNet: .zero, items: [], priorItems: []
+        )
+    }
+
     /// 校準過未出帳的信用卡，依順序。
     public private(set) var reconciledIDs: [AccountID] = []
 
@@ -359,6 +394,7 @@ extension InMemoryAccountRepository {
     ) -> InMemoryAccountRepository {
         InMemoryAccountRepository(
             accounts: SampleAccounts.all, summary: SampleAccounts.summary, statementPreviews: SampleAccounts.statementPreviews,
+            reconcilePreviews: [SampleAccounts.card.id: SampleAccounts.cardReconcilePreview],
             gate: gate, loadDelay: loadDelay, loadDelayStartsAfter: loadDelayStartsAfter
         )
     }
@@ -493,6 +529,24 @@ public enum SampleAccounts {
     public static let statementPreviews: [AccountID: StatementPreview] = [
         card.id: cardPreview, lowLimitCard.id: lowLimitCardPreview,
     ]
+
+    /// 「iOS 測試信用卡」的校準預覽(上游 `8ff5179`):未出帳 3,500 校準後 3,200(少 300),兩筆仍未出帳(一筆延至下期)、
+    /// 一筆歷史待歸入(確認後轉為已出帳,已出帳 12,000 → 12,500)。
+    public static let cardReconcilePreview = ReconcilePreview(
+        period: .init(
+            start: CalendarDay(year: 2026, month: 9, day: 16), end: CalendarDay(year: 2026, month: 10, day: 15),
+            previousStatement: CalendarDay(year: 2026, month: 9, day: 15)
+        ),
+        unbilled: .init(current: Money(3500), projected: Money(3200), difference: Money(-300)),
+        billed: .init(current: Money(12000), projected: Money(12500), difference: Money(500)),
+        hasChanges: true, expense: Money(3200), expenseCount: 2, refund: .zero, refundCount: 0, deferredCount: 1,
+        sharedUnbilled: Money(600), personalUnbilled: Money(2600), reimbursedSharedCount: 0, priorSettleNet: Money(500),
+        items: [
+            item("sample-reconcile-deferred", .expense, 2600, (10, 12), "購物", "延到下期的耳機", initiallyDeferred: true),
+            item("sample-reconcile-family", .expense, 600, (10, 9), "餐飲", "家庭晚餐", shared: .advancePending),
+        ],
+        priorItems: [item("sample-reconcile-prior", .expense, 500, (9, 10), "交通", "上期的計程車")]
+    )
 
     /// 家人(小美)的個人信用卡，替家庭代墊了 1,200:公帳範圍才看得到，經過脫敏(上游 ADR 0015)——
     /// 沒有額度、已出帳 0、未出帳款等於家庭代墊待繳額、個人消費 0。

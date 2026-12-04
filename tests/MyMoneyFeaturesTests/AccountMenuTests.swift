@@ -83,22 +83,6 @@ struct AccountMenuTests {
         #expect(dataVersion.value == before + 1)
     }
 
-    @Test("帳戶頁的校準未出帳:成功後資料版本遞增;沒有操作權限的卡不送")
-    func reconcileFromTheList() async {
-        let mine = card(owner: me, joint: false)
-        let others = card(owner: mei, joint: false)
-        let accounts = await accountsModel(accounts: [.creditCard(mine)])
-        let before = dataVersion.value
-
-        await accounts.reconcile(mine)
-        #expect(dataVersion.value == before + 1)
-
-        let masked = await accountsModel(accounts: [.creditCard(others)])
-        let maskedBefore = dataVersion.value
-        await masked.reconcile(others)
-        #expect(dataVersion.value == maskedBefore)
-    }
-
     @Test("現金與活存詳細頁的選單跟列上的一樣(預留子帳戶的新增與轉入只在帳戶頁)")
     func detailMenuMatchesRow() async {
         let mine = bank("mine", owner: me, joint: false)

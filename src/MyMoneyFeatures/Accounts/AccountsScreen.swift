@@ -20,7 +20,7 @@ struct AccountsScreen: View {
     @State private var transfer: TransferModel?
     /// 點帳戶卡片 push 詳細頁(信用卡、現金、活存)。卡片不是 `NavigationLink`:列表裡的連結會多一個箭頭。
     @State private var path: [Account] = []
-    @State private var cardToReconcile: CreditCard?
+    @State private var reconcile: ReconcilePreviewModel?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -93,15 +93,8 @@ struct AccountsScreen: View {
                 } message: { _ in
                     Text(StatementRolloverModel.missingStatementDayMessage)
                 }
-                .alert(
-                    "校準未出帳",
-                    isPresented: Binding(get: { cardToReconcile != nil }, set: { if !$0 { cardToReconcile = nil } }),
-                    presenting: cardToReconcile
-                ) { card in
-                    Button("校準") { Task { await model.reconcile(card) } }
-                    Button("取消", role: .cancel) {}
-                } message: { card in
-                    Text(card.reconcileConfirmation)
+                .sheet(item: $reconcile) { reconcile in
+                    ReconcilePreviewView(model: reconcile) { message in model.noticeMessage = message }
                 }
                 .errorAlert("無法完成", message: model.alertMessage) { model.alertMessage = nil }
                 .alert(
@@ -169,7 +162,7 @@ struct AccountsScreen: View {
                 rollover = model.makeStatementRollover(for: card)
             }
         case .reconcile:
-            if case .creditCard(let card) = account { cardToReconcile = card }
+            if case .creditCard(let card) = account { reconcile = model.makeReconcilePreview(for: card) }
         }
     }
 

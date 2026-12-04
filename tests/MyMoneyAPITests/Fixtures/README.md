@@ -194,6 +194,10 @@ scripts/record-fixture.sh <fixture 檔名> <METHOD> <path> [JSON body] [--no-aut
 | `households-advances-with-receiving.json` | `GET /households/advances`。先讓測試帳號自己建立只有自己的家庭群組「iOS 測試家庭」,錄完就離開 | 200 | 每位成員多 `receiving_accounts`(`id`、`name`、`type`,只有 `bank`、`cash`,不含餘額);測試帳號的「iOS 測試存款」「iOS 測試皮夾」 |
 | `accounts-reconcile.json` | `POST /accounts/:id/reconcile`,「iOS 測試信用卡」(結帳日 15 號;9/15 之後沒有消費，未出帳本來就是 0) | 200 | 訊息在 `data.message`,另外有 `unbilled`、`shared_debt`、`personal_debt` |
 | `accounts-reconcile-not-card.json` | 同上，帶「iOS 測試存款」的 id | 404 | 「信用卡不存在或無權限」原樣傳遞 |
+| `accounts-reconcile-preview.json` | `GET /accounts/:id/reconcile-preview`(上游 `8ff5179`,#380),「iOS 測試信用卡」(結帳日 15 號)先記 5 筆暫存收支:12/1 午餐 1200、11/28 延至下期 500、11/25 刷退 300、11/20 公帳 800、10/10 歷史 2000 | 200 | 外層 camelCase、明細 snake_case;4 筆仍未出帳、1 筆歷史待歸入(`priorToSettleTransactions`),`hasChanges` true。錄完刪掉 5 筆收支 |
+| `accounts-reconcile-preview-no-diff.json` | 同上,暫存信用卡「iOS 暫存卡校準」(沒有結帳日、沒有收支) | 200 | `hasChanges` false、差額 0、沒有明細 |
+| `accounts-reconcile-preview-no-statement-day.json` | 同一張暫存卡記一筆 12/2 晚餐 650 之後 | 200 | `hasStatementDay` false,區間與 `prevStatementDate` 是 null;錄完刪掉暫存卡(收支一併刪除) |
+| `accounts-reconcile-preview-missing.json` | 帶不存在的卡 id | 404 | 「信用卡不存在或無權限」原樣傳遞 |
 
 ### 對齊上游 `97f4789`(#98)
 
