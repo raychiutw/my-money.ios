@@ -50,7 +50,9 @@ final class BudgetsUITests: XCTestCase {
 
         app.buttons["budgets.row.交通"].tap()
         let clear = app.buttons["budgetEditor.clear"]
-        XCTAssertTrue(clear.waitForExistence(timeout: 3), "有預算時沒有清除")
+        // 清除在 16 格分類格子下面，半高的 sheet 要捲下去才有。
+        XCTAssertTrue(app.textFields["budgetEditor.amount"].waitForExistence(timeout: 3), "沒有打開設定 sheet")
+        XCTAssertTrue(ScrollSupport.revealFully(clear, in: app, inSheet: true), "有預算時沒有清除")
         clear.tap()
         let confirm = app.buttons["清除"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 3), "清除沒有先確認")

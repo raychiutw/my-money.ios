@@ -114,14 +114,15 @@ final class RecurringUITests: XCTestCase {
         XCTAssertTrue(app.buttons["每月"].exists, "週期缺少「每月」這一列")
         XCTAssertTrue(app.buttons["每月"].isSelected, "新增週期收支預設的週期不是每月")
         let quarterly = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "每季")).firstMatch
-        XCTAssertTrue(quarterly.exists, "週期缺少「每季」這一列")
+        XCTAssertTrue(ScrollSupport.revealFully(quarterly, in: app, inSheet: true), "週期缺少「每季」這一列")
         quarterly.tap()
         XCTAssertTrue(quarterly.isSelected, "點一下每季之後沒有選起來")
 
         func dayRow() -> XCUIElement {
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "扣款日")).firstMatch
         }
-        XCTAssertTrue(dayRow().exists, "沒有「扣款日」列")
+        // 週期有 6 列(多了每週),扣款日在畫面下面。
+        XCTAssertTrue(ScrollSupport.revealFully(dayRow(), in: app, inSheet: true), "沒有「扣款日」列")
         dayRow().tap()
         let fifth = app.buttons["5 號"]
         XCTAssertTrue(fifth.waitForExistence(timeout: 3), "點了扣款日沒有推入日期清單頁")

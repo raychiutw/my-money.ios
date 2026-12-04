@@ -117,8 +117,8 @@ final class RecurringScopeUITests: XCTestCase {
         let name = app.textFields["recurringEditor.name"]
         XCTAssertTrue(name.waitForExistence(timeout: 3), "沒有打開編輯器")
         let household = app.buttons["家庭公帳"], personal = app.buttons["個人私帳"]
-        for _ in 0..<6 where !(household.exists && household.isHittable) { app.swipeUp() }
-        XCTAssertTrue(household.exists && personal.exists, "表單沒有歸屬的兩列")
+        if app.keyboards.firstMatch.exists, app.buttons["完成"].firstMatch.exists { app.buttons["完成"].firstMatch.tap() }
+        XCTAssertTrue(ScrollSupport.revealFully(household, in: app, inSheet: true) && personal.exists, "表單沒有歸屬的兩列")
         XCTAssertTrue(personal.isSelected, "全部視角新增時，歸屬預設是個人私帳")
         if app.keyboards.firstMatch.exists, app.buttons["完成"].firstMatch.exists { app.buttons["完成"].firstMatch.tap() }
         XCTAssertTrue(ScrollSupport.revealFully(personal, in: app, inSheet: true), "捲不到歸屬那一列")

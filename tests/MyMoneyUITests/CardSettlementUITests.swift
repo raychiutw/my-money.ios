@@ -187,7 +187,7 @@ final class CardSettlementUITests: XCTestCase {
         XCTAssertTrue(findField("預設扣款帳戶", value: "未設定", in: app).exists, "改成不綁定之後沒有寫未設定")
 
         let setUp = app.buttons["cardDetail.setPaymentAccount"]
-        for _ in 0..<6 where !setUp.isHittable { app.swipeUp() }
+        XCTAssertTrue(ScrollSupport.revealFully(setUp, in: app), "沒有「設定扣款帳戶」")
         setUp.tap()
         XCTAssertTrue(app.buttons["accountEditor.save"].waitForExistence(timeout: 5), "「設定扣款帳戶」沒有打開編輯器")
     }
@@ -293,7 +293,11 @@ final class CardSettlementUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["reconcilePreview.net"].waitForExistence(timeout: 5), "沒有打開校準預覽")
         XCTAssertTrue(element(in: app, labelContaining: "偵測到可校準差異").exists, "沒有寫出有差異")
         XCTAssertTrue(element(in: app, labelContaining: "未出帳款，原帳面 3,500 元，校準後 3,200 元").exists, "沒有校準前後的未出帳款")
-        XCTAssertTrue(element(in: app, labelContaining: "確認校準後將自動歸入已出帳").exists, "沒有歷史待歸入那一區")
+        // 歷史待歸入在摘要下面，要捲下去才有。
+        XCTAssertTrue(
+            ScrollSupport.revealFully(element(in: app, labelContaining: "確認校準後將自動歸入已出帳"), in: app, inSheet: true),
+            "沒有歷史待歸入那一區"
+        )
 
         // 關閉:不送出、沒有完成訊息。
         app.buttons["關閉"].firstMatch.tap()
