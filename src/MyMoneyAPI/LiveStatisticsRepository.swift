@@ -18,11 +18,10 @@ public struct LiveStatisticsRepository: StatisticsRepository {
     }
 
     /// 後端每個月的收入與支出各一列，這裡合成一筆;沒有的那一邊是 0。
-    public func monthlySummaries(year: Int, scope: ViewScope) async throws -> [MonthlySummary] {
-        let rows: [MonthlyRow] = try await client.get("/transactions/summary/monthly", query: [
-            URLQueryItem(name: "year", value: String(year)),
-            URLQueryItem(name: "scope", value: scope.rawValue),
-        ])
+    public func monthlySummaries(year: Int, scope: ViewScope, excludingSystemCategories: Bool) async throws -> [MonthlySummary] {
+        var query = [URLQueryItem(name: "year", value: String(year)), URLQueryItem(name: "scope", value: scope.rawValue)]
+        if excludingSystemCategories { query.append(URLQueryItem(name: "exclude_system", value: "1")) }
+        let rows: [MonthlyRow] = try await client.get("/transactions/summary/monthly", query: query)
         var byMonth: [CalendarMonth: (income: Decimal, expense: Decimal)] = [:]
         for row in rows {
             guard let month = CalendarMonth(iso: row.month), let type = TransactionType(rawValue: row.type) else {

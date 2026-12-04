@@ -102,7 +102,8 @@ struct StatisticsTests {
         let december = CalendarMonth(year: 2025, month: 12)
         // 兩個分類支出的查詢同時送出，順序不固定。
         #expect(Set(await repository.categoryQueries) == [.init(month: december, scope: .household), .init(month: december, scope: .personal)])
-        #expect(await repository.monthlyQueries == [.init(year: 2025, scope: .household)])
+        // 年度收支趨勢排除系統移轉分類(上游 `5414244`、#372);總覽的當月淨收支不排除(OverviewTests)。
+        #expect(await repository.monthlyQueries == [.init(year: 2025, scope: .household, excludingSystemCategories: true)])
         #expect(await repository.shareQueries == [december])
         #expect(await repository.budgetQueries == [december])
     }

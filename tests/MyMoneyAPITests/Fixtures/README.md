@@ -375,3 +375,6 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | `forecast-weekly-credit-card.json` | `GET /forecast?scope=all`,同上(錄完把兩個週期項目與信用卡都刪掉) | 200 | 每週五各一筆;綁卡的每週刷卡平移到繳款日，每次刷卡一筆，`event_key` 帶原刷卡日、名稱帶「MM/DD 刷」 |
 | `accounts-balance-reserve-all.json` | `GET /accounts/balance?scope=all` | 200 | 上游 ADR 0046～0048 的新欄位:`mainBankTotal`、`reserveBankTotal`、`remainingMonthlyFixed`(24,000 = 每月平均 14,000 + 追補 10,000)、`monthlyBudget`、`monthSpent`、`remainingBudget`;`disposable` 43,470 = 73,570 − 0 − 24,000 − 5,000 − 1,100 |
 | `accounts-balance-reserve-household.json`、`accounts-balance-reserve-personal.json` | 同上,`scope=household`、`personal` | 200 | 同一組欄位隨視角 |
+| `transactions-summary-monthly-exclude-system.json` | `GET /transactions/summary/monthly?year=2026&scope=all&exclude_system=1`(上游 `5414244`) | 200 | 排除 4 項系統移轉分類：同一年全量是 9 月支出 1,470／收入 1,220、10 月支出 1,600／收入 1,100,排除後只剩 9 月支出 250 |
+| `bot-bindings-delete-data-message.json` | `DELETE /bot/bindings/fixture-nonexistent-binding`(不存在的 id,不動到資料;上游 `63d438c`) | 200 | 訊息型成功回應改成 `{success, data:{message}, message}`,頂層 `message` 仍在;舊的 `bot-bindings-delete.json` 留著當舊格式 |
+

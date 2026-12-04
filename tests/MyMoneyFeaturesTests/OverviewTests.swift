@@ -109,7 +109,7 @@ struct OverviewTests {
 
         await model.load()
 
-        #expect(await statistics.monthlyQueries == [.init(year: 2026, scope: .household)])
+        #expect(await statistics.monthlyQueries == [.init(year: 2026, scope: .household, excludingSystemCategories: false)], "當月淨收支全量加總，不排除系統分類")
         #expect(await statistics.budgetQueries == [CalendarMonth(year: 2026, month: 9)])
     }
 

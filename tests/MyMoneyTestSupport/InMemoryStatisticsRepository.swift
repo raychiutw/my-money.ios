@@ -25,10 +25,13 @@ public actor InMemoryStatisticsRepository: StatisticsRepository {
     public struct MonthlyQuery: Hashable, Sendable {
         public let year: Int
         public let scope: ViewScope
+        /// 有沒有排除系統移轉分類(上游 `5414244`)。
+        public let excludingSystemCategories: Bool
 
-        public init(year: Int, scope: ViewScope) {
+        public init(year: Int, scope: ViewScope, excludingSystemCategories: Bool = false) {
             self.year = year
             self.scope = scope
+            self.excludingSystemCategories = excludingSystemCategories
         }
     }
 
@@ -131,9 +134,10 @@ public actor InMemoryStatisticsRepository: StatisticsRepository {
         return expensesByScope[scope] ?? []
     }
 
-    public func monthlySummaries(year: Int, scope: ViewScope) async throws -> [MonthlySummary] {
+    /// 排除系統分類是後端的規則，這裡不模擬，只記下查詢。
+    public func monthlySummaries(year: Int, scope: ViewScope, excludingSystemCategories: Bool) async throws -> [MonthlySummary] {
         if let loadDelay { try await Task.sleep(for: loadDelay) }
-        monthlyQueries.append(MonthlyQuery(year: year, scope: scope))
+        monthlyQueries.append(MonthlyQuery(year: year, scope: scope, excludingSystemCategories: excludingSystemCategories))
         if let failure { throw failure }
         if let transactions { return await transactions.monthlySummaries(year: year) }
         return summaries.filter { $0.month.year == year }

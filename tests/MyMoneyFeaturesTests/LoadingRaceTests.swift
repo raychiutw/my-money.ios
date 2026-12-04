@@ -13,10 +13,10 @@ private struct GatedStatisticsRepository: StatisticsRepository {
         try await base.categoryExpenses(month: month, scope: scope)
     }
 
-    func monthlySummaries(year: Int, scope: ViewScope) async throws -> [MonthlySummary] {
+    func monthlySummaries(year: Int, scope: ViewScope, excludingSystemCategories: Bool) async throws -> [MonthlySummary] {
         await gate.pass()
         try Task.checkCancellation()
-        return try await base.monthlySummaries(year: year, scope: scope)
+        return try await base.monthlySummaries(year: year, scope: scope, excludingSystemCategories: excludingSystemCategories)
     }
 
     func householdShares(month: CalendarMonth) async throws -> [HouseholdShare] {

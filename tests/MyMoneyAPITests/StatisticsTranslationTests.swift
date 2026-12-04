@@ -51,6 +51,20 @@ struct StatisticsTranslationTests {
         #expect(summaries == [MonthlySummary(month: september, income: Money(45000), expense: Money(1000))])
     }
 
+    @Test("上游 `5414244`:年度收支趨勢可以排除系統移轉分類(帶 exclude_system=1);不帶時不送這個參數")
+    func monthlySummariesExcludingSystemCategories() async throws {
+        try stub.reply(status: 200, fixture: "transactions-summary-monthly-exclude-system.json")
+
+        let summaries = try await repository.monthlySummaries(year: 2026, scope: .all, excludingSystemCategories: true)
+
+        #expect(try query(stub.requests.first) == ["year": "2026", "scope": "all", "exclude_system": "1"])
+        #expect(summaries == [MonthlySummary(month: september, income: .zero, expense: Money(250))])
+
+        try stub.reply(status: 200, fixture: "stats-monthly.json")
+        _ = try await repository.monthlySummaries(year: 2026, scope: .all)
+        #expect(try query(stub.requests.last) == ["year": "2026", "scope": "all"])
+    }
+
     @Test("上游 a09e923:每月統計不再排除任何分類(ATM 提款、內部轉帳、公帳代墊報銷都算)，iOS 顯示後端的值")
     func monthlySummariesIncludeEveryRecord() async throws {
         try stub.reply(status: 200, fixture: "stats-monthly-all-records.json")

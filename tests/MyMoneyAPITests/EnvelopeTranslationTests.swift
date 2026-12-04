@@ -29,6 +29,15 @@ struct EnvelopeTranslationTests {
         try await client.send("DELETE", "/bot/bindings/fixture-nonexistent-binding")
     }
 
+    @Test("上游 `63d438c` 起訊息型成功回應多包一層 data({success, data:{message}, message}):仍視為成功，頂層 message 照讀")
+    func messageWrappedInDataSucceeds() async throws {
+        try stub.reply(status: 200, fixture: "bot-bindings-delete-data-message.json")
+        try await client.send("DELETE", "/bot/bindings/fixture-nonexistent-binding")
+
+        try stub.reply(status: 200, fixture: "bot-bindings-delete-data-message.json")
+        #expect(try await client.sendForMessage("DELETE", "/bot/bindings/fixture-nonexistent-binding") == "已解除綁定")
+    }
+
     @Test("失敗的回應沒有附訊息時，跟 web 一樣顯示「請求失敗」")
     func failureWithoutMessageShowsRequestFailed() async throws {
         // body 是真實的 `{success, message}` 回應，只把狀態碼換成 500:

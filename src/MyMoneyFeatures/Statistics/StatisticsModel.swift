@@ -205,7 +205,7 @@ public final class StatisticsModel {
         do {
             async let expenses = repository.categoryExpenses(month: month, scope: scope)
             async let mine = repository.categoryExpenses(month: month, scope: .personal)
-            async let summaries = repository.monthlySummaries(year: month.year, scope: scope)
+            async let summaries = repository.monthlySummaries(year: month.year, scope: scope, excludingSystemCategories: true)
             async let shares = repository.householdShares(month: month)
             async let budgets = repository.budgets(month: month)
             let (loadedExpenses, loadedMine, loadedSummaries, loadedShares, loadedBudgets) =

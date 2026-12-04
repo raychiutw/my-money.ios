@@ -58,7 +58,9 @@ public protocol StatisticsRepository: Sendable {
     func categoryExpenses(month: CalendarMonth, scope: ViewScope) async throws -> [CategoryExpense]
 
     /// 一整年每個月的收入與支出，依月份排序;沒有紀錄的月份不會出現。
-    func monthlySummaries(year: Int, scope: ViewScope) async throws -> [MonthlySummary]
+    /// `excludingSystemCategories`:排除信用卡還款、內部轉帳、ATM提款、公帳代墊報銷(上游 `5414244`,統計頁的年度收支趨勢用);
+    /// 總覽的當月淨收支全量加總，不排除(上游 `a09e923`)。
+    func monthlySummaries(year: Int, scope: ViewScope, excludingSystemCategories: Bool) async throws -> [MonthlySummary]
 
     /// 當月每位家庭成員的公帳代墊款，由多到少;沒有家庭時是空的。不隨視角改變。
     func householdShares(month: CalendarMonth) async throws -> [HouseholdShare]
@@ -68,4 +70,11 @@ public protocol StatisticsRepository: Sendable {
 
     /// 設定(新增或調整)預算額度。
     func setBudget(_ amount: Money, for category: TransactionCategory, month: CalendarMonth) async throws
+}
+
+extension StatisticsRepository {
+    /// 全量加總(不排除系統分類)。
+    public func monthlySummaries(year: Int, scope: ViewScope) async throws -> [MonthlySummary] {
+        try await monthlySummaries(year: year, scope: scope, excludingSystemCategories: false)
+    }
 }
