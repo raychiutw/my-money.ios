@@ -322,22 +322,35 @@ private struct BalanceSummaryDTO: Decodable {
     /// `bd0507b` 才有;以前的後端沒有這個欄位，也就沒有現金錢包。
     let cashTotal: Decimal?
     let bankTotal: Decimal
+    /// 上游 ADR 0046～0048(`7e8c933`、`270cdaa`、`159cbc3`)起的欄位;舊的回應沒有。
+    let mainBankTotal: Decimal?
+    let reserveBankTotal: Decimal?
     let ccBilled: Decimal
     let ccUnbilled: Decimal
     let available: Decimal
     let monthlyFixed: Decimal
+    let remainingMonthlyFixed: Decimal?
     let monthlyGoals: Decimal
+    let monthlyBudget: Decimal?
+    let monthSpent: Decimal?
+    let remainingBudget: Decimal?
     let disposable: Decimal
 
     var summary: BalanceSummary {
         BalanceSummary(
             cashTotal: Money(cashTotal ?? 0),
             bankBalanceTotal: Money(bankTotal),
+            mainBankBalanceTotal: mainBankTotal.map(Money.init),
+            reserveBalanceTotal: Money(reserveBankTotal ?? 0),
             billedDebtTotal: Money(ccBilled),
             unbilledDebtTotal: Money(ccUnbilled),
             availableBalance: Money(available),
             monthlyAmortization: Money(monthlyFixed),
+            recurringReserveThisMonth: remainingMonthlyFixed.map(Money.init),
             monthlySavingsReserve: Money(monthlyGoals),
+            monthlyBudget: Money(monthlyBudget ?? 0),
+            monthSpent: Money(monthSpent ?? 0),
+            remainingBudget: Money(remainingBudget ?? 0),
             disposableCash: Money(disposable)
         )
     }

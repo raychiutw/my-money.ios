@@ -373,4 +373,5 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | `recurring-list-weekly.json` | `GET /recurring?scope=all`,上面那項加上暫時建立的信用卡「iOS 測試週期卡」(結帳日 8、繳款日 18)與綁它的每週二 90「iOS 測試每週串流」 | 200 | 每週項目的 `day_of_cycle` 是星期幾 |
 | `recurring-amortize-weekly.json` | `GET /recurring/amortize?scope=all`,同上 | 200 | 每週項目的 `monthly_share` 是 × 4(2800、360);上游 ADR 0047、0048 的準備金欄位(`remaining_monthly_expense`、`catchup_monthly_add`、`reserve_shortfall`…) |
 | `forecast-weekly-credit-card.json` | `GET /forecast?scope=all`,同上(錄完把兩個週期項目與信用卡都刪掉) | 200 | 每週五各一筆;綁卡的每週刷卡平移到繳款日，每次刷卡一筆，`event_key` 帶原刷卡日、名稱帶「MM/DD 刷」 |
-
+| `accounts-balance-reserve-all.json` | `GET /accounts/balance?scope=all` | 200 | 上游 ADR 0046～0048 的新欄位:`mainBankTotal`、`reserveBankTotal`、`remainingMonthlyFixed`(24,000 = 每月平均 14,000 + 追補 10,000)、`monthlyBudget`、`monthSpent`、`remainingBudget`;`disposable` 43,470 = 73,570 − 0 − 24,000 − 5,000 − 1,100 |
+| `accounts-balance-reserve-household.json`、`accounts-balance-reserve-personal.json` | 同上,`scope=household`、`personal` | 200 | 同一組欄位隨視角 |

@@ -166,8 +166,8 @@ public final class OverviewModel {
         return [
             SummaryTile(
                 title: "可支配現金", spokenTitle: "真實可支配現金", presentation: .stock(summary.disposableCash),
-                details: ["每月平均 \(summary.monthlyAmortization.formatted())", "每月預留 \(summary.monthlySavingsReserve.formatted())"],
-                spokenDetails: "\(Terms.expenseAmortization) \(summary.monthlyAmortization.spokenText)，每月預留 \(summary.monthlySavingsReserve.spokenText)"
+                details: disposableParts(summary).map { "\($0.short) \($0.amount.formatted())" },
+                spokenDetails: disposableParts(summary).map { "\($0.spoken) \($0.amount.spokenText)" }.joined(separator: "，")
             ),
             SummaryTile(
                 title: "當月淨收支", spokenTitle: netTitle, presentation: .net(monthNet),
@@ -179,6 +179,17 @@ public final class OverviewModel {
                 details: cardTileDetails, spokenDetails: cardTileSpokenDetails
             ),
         ]
+    }
+
+    /// 真實可支配現金從淨可用餘額扣掉的項目(上游 ADR 0046～0048),都是後端的值。
+    /// 週期待預留與目標預留一定列出;預留金與剩餘預算大於 0 才列，沒用到這兩個功能的人版面跟以前一樣是兩行。
+    private func disposableParts(_ summary: BalanceSummary) -> [(short: String, spoken: String, amount: Money)] {
+        var parts: [(short: String, spoken: String, amount: Money)] = []
+        if summary.reserveBalanceTotal > .zero { parts.append(("預留金", "預留金帳戶", summary.reserveBalanceTotal)) }
+        parts.append(("週期待預留", "週期支出本月待預留", summary.recurringReserveThisMonth))
+        parts.append(("目標預留", "儲蓄目標每月預留", summary.monthlySavingsReserve))
+        if summary.remainingBudget > .zero { parts.append(("預算剩餘", "本月剩餘預算", summary.remainingBudget)) }
+        return parts
     }
 
     /// 帳戶卡片最多幾張;其餘用「管理」到帳戶頁(#117)。
