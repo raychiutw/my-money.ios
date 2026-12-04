@@ -103,7 +103,7 @@ final class CardSettlementUITests: XCTestCase {
         // 後端算好的結算區間與說明(結帳日 15 號已過:結算本期帳單)。
         XCTAssertTrue(element(in: app, labelContaining: "9月16日 ～ 10月15日").waitForExistence(timeout: 5), "沒有顯示結算區間")
         XCTAssertTrue(element(in: app, labelContaining: "結算本期帳單").exists, "沒有說明結算的是哪一期")
-        XCTAssertTrue(element(in: app, labelContaining: "含 1 筆上期延入款，已預設納入本期").exists, "沒有提示上期延入款")
+        XCTAssertTrue(element(in: app, labelContaining: "含 1 筆上期延至下期的款項，已預設納入本期").exists, "沒有提示上期延入款")
         // 四層摘要(開窗時):淨額 2,400(5 筆);新增 2,700(5 筆)− 延後 800(1 筆)+ 上期延入 500(1 筆);剩餘未出帳 1,100(2 筆)。
         XCTAssertTrue(row("本期出帳淨額(5 筆)", value: "2,400 元", in: app).waitForExistence(timeout: 5), "開窗時的出帳淨額不對")
         XCTAssertTrue(row("本期新增(5 筆)", value: "2,700 元", in: app).exists)
