@@ -25,6 +25,7 @@ struct CreditCardDetailScreen: View {
         List {
             feesSection
             settingsSection
+            paymentAccountSection
         }
         .navigationTitle(model.card.name)
         .inlineNavigationTitle()
@@ -109,12 +110,30 @@ struct CreditCardDetailScreen: View {
             }
             LabeledContent("結帳日", value: Self.monthlyDay(card.statementDay))
             LabeledContent("繳款日", value: Self.monthlyDay(card.paymentDueDay))
-            if let row = model.paymentAccountRow {
-                LabeledContent(row.title, value: row.value)
-                    .accessibilityIdentifier("cardDetail.paymentAccount")
-            }
         }
         .monospacedDigit()
+    }
+
+    /// 預設扣款帳戶(上游 `f8b9cae`):名稱、存款餘額、綁定卡的已出帳合計與充足度;脫敏的他人私卡沒有這個區塊。
+    @ViewBuilder
+    private var paymentAccountSection: some View {
+        if !model.paymentAccountRows.isEmpty {
+            Section("扣款帳戶") {
+                ForEach(model.paymentAccountRows) { row in
+                    LabeledContent(row.title, value: row.value)
+                }
+                if let note = model.paymentAccountNote {
+                    Label(note.text, systemImage: note.isWarning ? "exclamationmark.circle" : "checkmark.circle")
+                        .foregroundStyle(note.isWarning ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
+                        .accessibilityIdentifier("cardDetail.paymentAccountStatus")
+                }
+                if model.showsSetPaymentAccount {
+                    Button("設定扣款帳戶") { editor = model.makeEditor() }
+                        .accessibilityIdentifier("cardDetail.setPaymentAccount")
+                }
+            }
+            .monospacedDigit()
+        }
     }
 
     /// 例如「每月 15 日」;沒有設定時是「未設定」。

@@ -309,6 +309,10 @@ scripts/record-fixture.sh <fixture 檔名> <METHOD> <path> [JSON body] [--no-aut
 | `accounts-update-clear-payment-account.json` | `PUT` 送 `"payment_account_id": null` | 200 | 綁定清除(所以 iOS 要送明確的 null) |
 | `accounts-create-bank-ignores-payment-account.json` | `POST /accounts`,**活存帳戶**也帶 `payment_account_id` | 201 | 後端忽略(存成 null),只有信用卡會寫入 |
 | `accounts-list-payment-account-dangling.json` | 綁定的活存帳戶被刪除之後的 `GET /accounts` | 200 | 卡上還留著 `payment_account_id`、`payment_account_name` 是 null(懸空) |
+| `accounts-list-payment-single.json` | 「iOS 測試信用卡」綁「iOS 測試存款」之後的 `GET /accounts`(上游 `f8b9cae`,#379) | 200 | 綁定的卡有 `payment_account_balance`(94300)、`payment_account_is_joint`(0)、`payment_account_bound_count`(1)、`payment_account_bound_billed_total`(16380);沒綁的卡四個都是 null。錄完解除綁定 |
+| `accounts-list-payment-shared-bank.json` | 兩張卡都綁「iOS 測試存款」 | 200 | 兩張卡的張數都是 2、合計已出帳 29380。錄完解除綁定 |
+| `accounts-list-payment-insufficient.json` | 兩張卡都綁「iOS 家庭共同基金」 | 200 | 餘額 6900 小於合計 29380(存款不足),`payment_account_is_joint` 是 1。錄完解除綁定 |
+| `accounts-list-payment-unset.json` | 兩張卡都沒綁 | 200 | 四個扣款帳戶資訊欄位都是 null(他人私帳活存帳戶也是 null) |
 | `forecast-365-days.json` | `GET /forecast`(2026-10-23,上游 `aecab6b`) | 200 | 預測延長到 12 個月:365 筆逐日餘額(#276);其他預測 fixture 是 60 天或更舊的期程,形狀相同,不重錄 |
 
 ### OAuth(#334,2026-11-15,後端 `c899f01`)

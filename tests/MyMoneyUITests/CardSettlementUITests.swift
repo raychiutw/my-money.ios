@@ -161,7 +161,8 @@ final class CardSettlementUITests: XCTestCase {
         XCTAssertTrue(findField("已出帳待繳款", value: "$13,200", in: app).exists, "出帳後的已出帳待繳款不對")
     }
 
-    /// 預設扣款帳戶(上游 `3d09060`):信用卡綁定「iOS 測試存款」,詳細頁「設定」顯示它;編輯器改成「不綁定」儲存後，詳細頁沒有這一列。
+    /// 預設扣款帳戶(上游 `3d09060`、`f8b9cae`):信用卡綁定「iOS 測試存款」,詳細頁「扣款帳戶」顯示它;編輯器改成「不綁定」儲存後
+    /// 寫「未設定」,多一個「設定扣款帳戶」直接打開編輯器。
     @MainActor
     func testDefaultPaymentAccountShowsAndCanBeCleared() throws {
         let app = launchSignedIn(flags: ["-uiTestingCardBoundBank"])
@@ -183,6 +184,12 @@ final class CardSettlementUITests: XCTestCase {
         XCTAssertTrue(app.buttons["accountEditor.save"].waitForNonExistence(timeout: 5), "編輯器沒有關閉")
         XCTAssertTrue(field("結帳日", value: "每月 15 日", in: app).waitForExistence(timeout: 5) || findField("結帳日", value: "每月 15 日", in: app).exists)
         XCTAssertFalse(field("預設扣款帳戶", value: "iOS 測試存款", in: app).exists, "改成不綁定之後詳細頁還有預設扣款帳戶")
+        XCTAssertTrue(findField("預設扣款帳戶", value: "未設定", in: app).exists, "改成不綁定之後沒有寫未設定")
+
+        let setUp = app.buttons["cardDetail.setPaymentAccount"]
+        for _ in 0..<6 where !setUp.isHittable { app.swipeUp() }
+        setUp.tap()
+        XCTAssertTrue(app.buttons["accountEditor.save"].waitForExistence(timeout: 5), "「設定扣款帳戶」沒有打開編輯器")
     }
 
     /// 繳款預設帶入預設扣款帳戶(上游 `3d09060`):卡綁定「iOS 測試存款」,從「全額結清」打開繳款,扣款帳戶已帶入、可用餘額那一列已出現。

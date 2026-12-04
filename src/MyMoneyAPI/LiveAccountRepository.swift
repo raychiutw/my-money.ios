@@ -255,6 +255,11 @@ private struct AccountDTO: Decodable {
     /// 預設扣款帳戶(上游 `3d09060`):ID 與名稱;沒綁定是 null,綁定的活存帳戶被刪除後只剩 ID。舊的回應沒有這兩個欄位。
     let paymentAccountID: String?
     let paymentAccountName: String?
+    /// 扣款帳戶資訊(上游 `f8b9cae`):沒綁定、綁的是他人私帳活存帳戶時四個欄位都是 null,舊的回應沒有。
+    let paymentAccountBalance: Decimal?
+    let paymentAccountIsJoint: Int?
+    let paymentAccountBoundCount: Int?
+    let paymentAccountBoundBilledTotal: Decimal?
     /// 欠款雙層矩陣(上游 ADR 0025,`a4c0f4b` 起);舊的回應沒有，四個欄位都有才算有。
     let billedSharedDebt: Decimal?
     let billedPersonalDebt: Decimal?
@@ -277,6 +282,10 @@ private struct AccountDTO: Decodable {
         case personalDebt = "personal_debt"
         case paymentAccountID = "payment_account_id"
         case paymentAccountName = "payment_account_name"
+        case paymentAccountBalance = "payment_account_balance"
+        case paymentAccountIsJoint = "payment_account_is_joint"
+        case paymentAccountBoundCount = "payment_account_bound_count"
+        case paymentAccountBoundBilledTotal = "payment_account_bound_billed_total"
         case billedSharedDebt = "billed_shared_debt"
         case billedPersonalDebt = "billed_personal_debt"
         case unbilledSharedDebt = "unbilled_shared_debt"
@@ -294,6 +303,17 @@ private struct AccountDTO: Decodable {
         return DebtMatrix(
             billedShared: Money(billedSharedDebt), billedPersonal: Money(billedPersonalDebt),
             unbilledShared: Money(unbilledSharedDebt), unbilledPersonal: Money(unbilledPersonalDebt)
+        )
+    }
+
+    /// 有存款餘額才算看得到扣款帳戶;張數與合計缺了就當作只有這張卡、合計是這張卡的已出帳(web 的退路)。
+    private var paymentAccountStatus: PaymentAccountStatus? {
+        guard let paymentAccountBalance else { return nil }
+        return PaymentAccountStatus(
+            balance: Money(paymentAccountBalance),
+            isJointFund: paymentAccountIsJoint == 1,
+            boundCardCount: paymentAccountBoundCount ?? 1,
+            boundBilledTotal: Money(paymentAccountBoundBilledTotal ?? balance)
         )
     }
 
@@ -335,7 +355,8 @@ private struct AccountDTO: Decodable {
                 debtMatrix: debtMatrix,
                 paymentAccountID: paymentAccountID.flatMap { $0.isEmpty ? nil : AccountID($0) },
                 // 空字串名稱當作沒有名稱(懸空)。
-                paymentAccountName: paymentAccountName.flatMap { $0.isEmpty ? nil : $0 }
+                paymentAccountName: paymentAccountName.flatMap { $0.isEmpty ? nil : $0 },
+                paymentAccountStatus: paymentAccountStatus
             ))
         default:
             return nil

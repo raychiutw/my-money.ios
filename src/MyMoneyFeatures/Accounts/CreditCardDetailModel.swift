@@ -109,11 +109,32 @@ public final class CreditCardDetailModel: Alerting {
             ]
     }
 
-    /// 「設定」區塊的預設扣款帳戶(上游 `3d09060`):有綁定而且後端給得出名稱時才有;沒綁定、懸空的綁定(活存帳戶已刪除)、
-    /// 脫敏的他人私卡(綁定是對方的私人設定)都沒有。
-    public var paymentAccountRow: CardDetailRow? {
-        guard !isMasked, let name = card.paymentAccountName else { return nil }
-        return CardDetailRow(Terms.defaultPaymentAccount, name)
+    /// 「扣款帳戶」區塊的各列(上游 `3d09060`、`f8b9cae`):扣款活存帳戶的名稱，看得到餘額時多存款餘額與綁定卡的已出帳合計
+    /// (綁超過一張寫共綁定張數)。沒綁定、懸空的綁定(活存帳戶已刪除)寫「未設定」;脫敏的他人私卡(綁定是對方的
+    /// 私人設定)沒有這個區塊。
+    public var paymentAccountRows: [CardDetailRow] {
+        guard !isMasked else { return [] }
+        guard let name = card.paymentAccountName else { return [CardDetailRow(Terms.defaultPaymentAccount, "未設定")] }
+        guard let status = card.paymentAccountStatus else { return [CardDetailRow(Terms.defaultPaymentAccount, name)] }
+        let billedTitle = status.boundCardCount > 1 ? "共綁定 \(status.boundCardCount) 張卡・合計已出帳" : "本期已出帳待扣"
+        return [
+            CardDetailRow(Terms.defaultPaymentAccount, name),
+            CardDetailRow("存款餘額", status.balance.formatted()),
+            CardDetailRow(billedTitle, status.boundBilledTotal.formatted()),
+        ]
+    }
+
+    /// 「扣款帳戶」區塊的充足度:充足、存款不足(警示，寫差額)、沒有已出帳待扣款;看不到餘額時沒有。
+    public var paymentAccountNote: CardNote? {
+        guard !isMasked, card.paymentAccountName != nil, let status = card.paymentAccountStatus else { return nil }
+        guard status.hasBilledDebt else { return CardNote(text: "目前無已出帳待扣款") }
+        if let shortfall = status.shortfall { return CardNote(text: "存款不足（差額 \(shortfall.formatted())）", isWarning: true) }
+        return CardNote(text: "餘額充足")
+    }
+
+    /// 沒設定扣款帳戶時，有編輯權限的人多一個「設定扣款帳戶」,直接打開編輯。
+    public var showsSetPaymentAccount: Bool {
+        !isMasked && card.paymentAccountName == nil && canEdit
     }
 
     /// 「設定」區塊的信用額度與剩餘額度;脫敏的卡不顯示(他人的額度不揭露)。
@@ -271,7 +292,7 @@ public struct CardDetailRow: Identifiable, Hashable, Sendable {
 
     public var id: String { title }
 
-    init(_ title: String, _ value: String) {
+    public init(_ title: String, _ value: String) {
         self.title = title
         self.value = value
     }

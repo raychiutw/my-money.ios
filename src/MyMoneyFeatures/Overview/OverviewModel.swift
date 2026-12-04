@@ -333,17 +333,23 @@ public struct OverviewAccountCard: Identifiable, Hashable, Sendable {
     /// 公帳視角裡的個人卡是「私卡代墊」(上游 ADR 0015)，不拆代墊與私帳;他人的卡脫敏，只有家庭代墊待繳額是真的。
     init(_ card: CreditCard, isPrivateCardAdvance: Bool = false, isMasked: Bool = false) {
         (id, name, colorHex, amount, kind) = (card.id, card.name, card.colorHex, card.totalDue, .creditCard(card))
+        let notes: [CardNote]
+        let spoken: String
         if isPrivateCardAdvance {
-            detailNotes = (
+            notes = (
                 [["私卡代墊", isMasked ? card.ownerName.map { "持卡人 \($0)" } : nil].compactMap { $0 }.joined(separator: "・")]
                     + (card.paymentDueDay.map { ["每月 \($0) 日繳款"] } ?? [])
             ).map { CardNote(text: $0) }
-            spokenText = card.spokenAdvanceSummary(isMasked: isMasked)
+            spoken = card.spokenAdvanceSummary(isMasked: isMasked)
         } else {
             let summary = card.homeSummary()
-            detailNotes = summary.lines.map { CardNote(text: $0) }
-            spokenText = summary.spoken
+            notes = summary.lines.map { CardNote(text: $0) }
+            spoken = summary.spoken
         }
+        // 第三行是預設扣款帳戶(上游 `f8b9cae`);脫敏的卡沒有。
+        let payment = card.paymentAccountLine(isMasked: isMasked || card.isMasked)
+        detailNotes = notes + (payment.map { [$0.note] } ?? [])
+        spokenText = spoken + (payment.map { "，\($0.spoken)" } ?? "")
     }
 
     /// 點了卡片要帶入記帳篩選的帳戶(#190)。

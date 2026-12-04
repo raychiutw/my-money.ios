@@ -48,6 +48,27 @@ extension CreditCard {
         return (lines, spoken.joined(separator: "，"))
     }
 
+    /// 總覽卡片的扣款帳戶一行(上游 `f8b9cae`):「扣款 X・餘額 $Y・餘額充足」,存款不足用警示色;沒有已出帳待扣款不談充足，
+    /// 看不到餘額(他人私帳活存帳戶)只寫名稱。沒綁定或懸空寫「預設扣款帳戶：未設定」;脫敏的卡沒有這一行。
+    func paymentAccountLine(isMasked: Bool) -> (note: CardNote, spoken: String)? {
+        guard !isMasked else { return nil }
+        guard let name = paymentAccountName else { return (CardNote(text: "\(Terms.defaultPaymentAccount)：未設定"), "\(Terms.defaultPaymentAccount)未設定") }
+        var parts = ["扣款 \(name)"]
+        var spoken = parts
+        var isWarning = false
+        if let status = paymentAccountStatus {
+            parts.append("餘額 \(status.balance.formatted())")
+            spoken.append("餘額 \(status.balance.spokenText)")
+            if status.hasBilledDebt {
+                isWarning = status.shortfall != nil
+                let verdict = isWarning ? "存款不足" : "餘額充足"
+                parts.append(verdict)
+                spoken.append(verdict)
+            }
+        }
+        return (CardNote(text: parts.joined(separator: "・"), isWarning: isWarning), spoken.joined(separator: "，"))
+    }
+
     /// 有待繳款:卡片上的金額用警示色(#119)。
     public var isDue: Bool { totalDue > .zero }
 
