@@ -125,6 +125,7 @@ struct CreditCardDetailScreen: View {
     /// ⋯ 選單的每個項目要做的事。
     private func perform(_ item: AccountMenuItem) {
         switch item {
+        case .addReserve, .transferToReserve: break
         case .pay(let preset):
             payment = model.makePayment(preset)
         case .rollover:

@@ -62,9 +62,10 @@ public final class AccountDetailModel: Alerting {
         ]
     }
 
-    /// ⋯ 選單的項目,跟帳戶頁的列一樣。
+    /// ⋯ 選單的項目，跟帳戶頁的列一樣;預留子帳戶的新增與轉入只在帳戶頁(那裡才看得到主帳戶與子帳戶的分組)。
     public var menuItems: [AccountMenuItem] {
         AccountMenuItem.items(for: account, canModify: canModify, canOperate: false, paymentPresets: [], showsRollover: false)
+            .filter { $0 != .addReserve && $0 != .transferToReserve }
     }
 
     /// 轉帳的 sheet:這個帳戶是轉入，轉出留給使用者選(上游 ADR 0011)。

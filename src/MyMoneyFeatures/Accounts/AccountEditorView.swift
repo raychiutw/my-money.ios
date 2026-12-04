@@ -60,6 +60,20 @@ struct AccountEditorView: View {
                     }
                 }
 
+                // 預留金子帳戶(上游 ADR 0048、#377):只有活存帳戶有。
+                if model.showsReserveSettings {
+                    Section("預留金") {
+                        Toggle("設為週期支出預留帳戶", isOn: $model.isReserve)
+                            .accessibilityIdentifier("accountEditor.isReserve")
+                        if !model.parentAccountOptions.isEmpty {
+                            AccountPicker(
+                                title: "所屬主帳戶(選填)", selection: $model.parentAccountID,
+                                options: model.parentAccountOptions.map(AccountPicker.Option.init), noneTitle: "不指定"
+                            )
+                        }
+                    }
+                }
+
                 Section("代表色") {
                     ColorChoices(selection: $model.colorHex)
                 }

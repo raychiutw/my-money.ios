@@ -20,11 +20,19 @@ public struct CashWalletDraft: Hashable, Sendable {
     /// 家庭共同基金的標記(預設個人私帳)。編輯時要保留原本的值(後端的 PUT 沒收到會寫成 0)。
     public var isJointFund: Bool
 
-    public init(name: String, colorHex: String, balance: Money, isJointFund: Bool) {
+    /// 預留金帳戶與所屬主帳戶(上游 ADR 0048)。一律送出：後端的 PUT 對沒送的欄位保留原值。
+    public var isReserve: Bool
+    public var parentAccountID: AccountID?
+
+    public init(
+        name: String, colorHex: String, balance: Money, isJointFund: Bool, isReserve: Bool = false, parentAccountID: AccountID? = nil
+    ) {
         self.name = name
         self.colorHex = colorHex
         self.balance = balance
         self.isJointFund = isJointFund
+        self.isReserve = isReserve
+        self.parentAccountID = parentAccountID
     }
 }
 
@@ -36,11 +44,19 @@ public struct BankAccountDraft: Hashable, Sendable {
     /// 家庭共同基金的標記。編輯時要保留原本的值(後端的 PUT 沒收到會寫成 0)。
     public var isJointFund: Bool
 
-    public init(name: String, colorHex: String, balance: Money, isJointFund: Bool) {
+    /// 預留金帳戶與所屬主帳戶(上游 ADR 0048)。一律送出：後端的 PUT 對沒送的欄位保留原值。
+    public var isReserve: Bool
+    public var parentAccountID: AccountID?
+
+    public init(
+        name: String, colorHex: String, balance: Money, isJointFund: Bool, isReserve: Bool = false, parentAccountID: AccountID? = nil
+    ) {
         self.name = name
         self.colorHex = colorHex
         self.balance = balance
         self.isJointFund = isJointFund
+        self.isReserve = isReserve
+        self.parentAccountID = parentAccountID
     }
 }
 

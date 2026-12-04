@@ -385,5 +385,11 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | `budgets-delete-missing-category.json` | `DELETE /budgets?is_shared=0`(沒有分類) | 400 | 「請指定要清除的預算分類」原樣傳遞 |
 | `forecast-include-budget.json` | `GET /forecast?scope=all&include_budget=1`(測試帳號有常駐預算餐飲 100、購物 1000) | 200 | 當月月底「每月預算剩餘預留（2026-12）」1,100,之後每月月底「每月預算預留（YYYY-MM）」;`event_key` 是 `budget:all:YYYY-MM`、可以勾已繳 |
 | `forecast-purchase-check-include-budget.json` | `POST /forecast/purchase-check {amount: 3000, scope: all, include_budget: true}` | 200 | 帶 `include_budget` 時回應格式不變 |
+| `accounts-create-reserve.json` | `POST /accounts`,活存帳戶「iOS 測試預留金」5,000,`is_reserve: 1`、`parent_account_id` 是 iOS 測試存款 | 201 | 回傳 `is_reserve`、`parent_account_id` |
+| `accounts-list-reserve.json`、`accounts-balance-with-reserve.json` | `GET /accounts?scope=all`、`GET /accounts/balance?scope=all`,同上 | 200 | 子帳戶的兩個欄位;`bankTotal` 106,200 = `mainBankTotal` 101,200 + `reserveBankTotal` 5,000 |
+| `accounts-update-reserve-off.json` | `PUT /accounts/:id`,`is_reserve: 0`、`parent_account_id: null`(錄完刪除這個帳戶) | 200 | 取消預留與主帳戶 |
+| `recurring-settle.json`、`recurring-settle-missing.json` | `POST /recurring/:id/settle {settled: true, month: 2026-12}`(房租);不存在的 id | 200、404 | 標記本期已繳;找不到時的訊息 |
+| `recurring-unsettle.json` | `POST /recurring/:id/settle {settled: false, month: 2026-12}` | 500 | **上游 bug 的證據**:取消已繳一律回 500(疑似 D1 LIKE 樣式長度上限),iOS 改用 `/forecast/settle` 取消(還原時也是這樣清掉的) |
+| `recurring-amortize-settled.json`、`forecast-recurring-settled.json` | `GET /recurring/amortize?scope=all`、`GET /forecast?scope=all`,房租標記本期已繳之後 | 200 | 每一項的 `is_settled_current_cycle`、`settled_source: manual`、`settled_amount_this_cycle`;預測當月那一筆也是已繳 |
 | `bot-bindings-delete-data-message.json` | `DELETE /bot/bindings/fixture-nonexistent-binding`(不存在的 id,不動到資料;上游 `63d438c`) | 200 | 訊息型成功回應改成 `{success, data:{message}, message}`,頂層 `message` 仍在;舊的 `bot-bindings-delete.json` 留著當舊格式 |
 

@@ -100,13 +100,32 @@ public struct BankAccount: Hashable, Sendable, Identifiable {
     /// 擁有者(後端的 `user_id`)，判斷誰能編輯、刪除(上游 ADR 0013);資料沒有時是 `nil`。
     public let ownerID: UserID?
 
-    public init(id: AccountID, name: String, colorHex: String, balance: Money, isJointFund: Bool, ownerID: UserID? = nil) {
+    /// 預留金帳戶(上游 ADR 0048):專門存週期支出準備金的子帳戶，餘額不算進可自由花用的現金。
+    public let isReserve: Bool
+
+    /// 所屬主帳戶;沒有是 `nil`。
+    public let parentAccountID: AccountID?
+
+    public init(
+        id: AccountID, name: String, colorHex: String, balance: Money, isJointFund: Bool, ownerID: UserID? = nil,
+        isReserve: Bool = false, parentAccountID: AccountID? = nil
+    ) {
         self.id = id
         self.name = name
         self.colorHex = colorHex
         self.balance = balance
         self.isJointFund = isJointFund
         self.ownerID = ownerID
+        self.isReserve = isReserve
+        self.parentAccountID = parentAccountID
+    }
+
+    /// 同一個帳戶換成新的餘額(其他欄位不變)。
+    public func with(balance: Money) -> BankAccount {
+        BankAccount(
+            id: id, name: name, colorHex: colorHex, balance: balance, isJointFund: isJointFund, ownerID: ownerID,
+            isReserve: isReserve, parentAccountID: parentAccountID
+        )
     }
 }
 

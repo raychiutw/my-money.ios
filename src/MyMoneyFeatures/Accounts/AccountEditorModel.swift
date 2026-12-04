@@ -85,18 +85,28 @@ public final class AccountEditorModel: Submitting {
     /// 家庭共同基金(信用卡叫家庭信用卡)或個人私帳，所有類型都能設。編輯時帶入原本的標記：
     /// 後端的 PUT 沒收到 `is_joint` 會寫成 0。
     public var isJointFund: Bool
+
+    /// 預留金帳戶與所屬主帳戶(上游 ADR 0048、#377):只有活存帳戶有。
+    public var isReserve = false
+    public var parentAccountID: AccountID?
+    /// 所屬主帳戶的選項：其他不是預留金帳戶的活存帳戶(不含自己)。
+    public let parentAccountOptions: [BankAccount]
+    public var showsReserveSettings: Bool { kind == .bank }
+
     @ObservationIgnored private let repository: any AccountRepository
     @ObservationIgnored private let dataVersion: DataVersion
 
     public init(
         adding kind: AccountKind,
         bankAccounts: [BankAccount] = [],
+        allBankAccounts: [BankAccount] = [],
         repository: any AccountRepository,
         dataVersion: DataVersion,
         randomColor: () -> String = AccountColors.random
     ) {
         storedKind = kind
         paymentAccountOptions = bankAccounts
+        parentAccountOptions = allBankAccounts.filter { !$0.isReserve }
         randomDefaultColor = randomColor()
         colorHex = randomDefaultColor
         editingID = nil
@@ -107,10 +117,12 @@ public final class AccountEditorModel: Submitting {
     }
 
     public init(
-        editing account: Account, bankAccounts: [BankAccount] = [], repository: any AccountRepository, dataVersion: DataVersion
+        editing account: Account, bankAccounts: [BankAccount] = [], allBankAccounts: [BankAccount] = [],
+        repository: any AccountRepository, dataVersion: DataVersion
     ) {
         editingID = account.id
         paymentAccountOptions = bankAccounts
+        parentAccountOptions = allBankAccounts.filter { !$0.isReserve && $0.id != account.id }
         self.repository = repository
         self.dataVersion = dataVersion
         switch account {
@@ -127,6 +139,8 @@ public final class AccountEditorModel: Submitting {
             amountText = Self.text(bank.balance)
             unbilledText = "0"
             isJointFund = bank.isJointFund
+            isReserve = bank.isReserve
+            parentAccountID = bank.parentAccountID
         case .creditCard(let card):
             storedKind = .creditCard
             name = card.name
@@ -170,7 +184,8 @@ public final class AccountEditorModel: Submitting {
             ))
         case .bank:
             .bank(BankAccountDraft(
-                name: name, colorHex: colorHex, balance: Self.money(amountText), isJointFund: isJointFund
+                name: name, colorHex: colorHex, balance: Self.money(amountText), isJointFund: isJointFund,
+                isReserve: isReserve, parentAccountID: parentAccountID
             ))
         case .creditCard:
             .creditCard(CreditCardDraft(

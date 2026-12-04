@@ -21,6 +21,8 @@ extension AccountMenuItem {
     func title(isReconciling: Bool = false) -> String {
         switch self {
         case .transfer: "轉帳"
+        case .addReserve: "新增預留子帳戶"
+        case .transferToReserve: "轉入預留金"
         case .pay(let preset): preset.title
         case .rollover: "出帳作業"
         case .reconcile: isReconciling ? "校準中…" : "校準未出帳"
@@ -32,6 +34,8 @@ extension AccountMenuItem {
     var systemImage: String {
         switch self {
         case .transfer: "arrow.left.arrow.right"
+        case .addReserve: "plus.square.on.square"
+        case .transferToReserve: "arrow.down.to.line"
         case .pay(let preset): preset.systemImage
         case .rollover: "calendar.badge.clock"
         case .reconcile: "arrow.triangle.2.circlepath"

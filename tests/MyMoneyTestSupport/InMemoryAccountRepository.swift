@@ -112,7 +112,8 @@ public actor InMemoryAccountRepository: AccountRepository {
             ))
         case .bank(let bank):
             return .bank(BankAccount(
-                id: id, name: bank.name, colorHex: bank.colorHex, balance: bank.balance, isJointFund: bank.isJointFund
+                id: id, name: bank.name, colorHex: bank.colorHex, balance: bank.balance, isJointFund: bank.isJointFund,
+                isReserve: bank.isReserve, parentAccountID: bank.parentAccountID
             ))
         case .creditCard(let card):
             // 跟後端一樣:沒動(`.unchanged`)保留原值,清除是 nil,新增時沒動就是沒綁定。
@@ -151,10 +152,7 @@ public actor InMemoryAccountRepository: AccountRepository {
         storedAccounts = storedAccounts.map { account in
             switch account {
             case .bank(let bank) where bank.id == payment.bankAccountID:
-                return .bank(BankAccount(
-                    id: bank.id, name: bank.name, colorHex: bank.colorHex, balance: bank.balance - payment.amount,
-                    isJointFund: bank.isJointFund
-                ))
+                return .bank(bank.with(balance: bank.balance - payment.amount))
             case .creditCard(let card) where card.id == payment.creditCardID:
                 let billed = max(card.billedDebt - payment.amount, .zero)
                 let rest = payment.amount - (card.billedDebt - billed)
@@ -324,10 +322,7 @@ public actor InMemoryAccountRepository: AccountRepository {
                 isJointFund: wallet.isJointFund
             ))
         case .bank(let bank):
-            .bank(BankAccount(
-                id: bank.id, name: bank.name, colorHex: bank.colorHex, balance: bank.balance + amount,
-                isJointFund: bank.isJointFund
-            ))
+            .bank(bank.with(balance: bank.balance + amount))
         case .creditCard(let card):
             .creditCard(Self.card(card, billed: card.billedDebt + amount, unbilled: card.unbilledDebt))
         }

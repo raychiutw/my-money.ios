@@ -33,13 +33,13 @@ struct AccountMenuTests {
         )
     }
 
-    @Test("現金與活存帳戶:轉帳、編輯、刪除(刪除在最後)")
+    @Test("現金與活存帳戶:轉帳、編輯、刪除(刪除在最後);能修改的活存主帳戶多「新增預留子帳戶」(#377)")
     func cashAndBank() async {
         let mine = Account.bank(bank("mine", owner: me, joint: false))
         let wallet = Account.cash(SampleAccounts.wallet)
         let model = await accountsModel(accounts: [mine, wallet])
 
-        #expect(model.menuItems(for: mine) == [.transfer, .edit, .delete])
+        #expect(model.menuItems(for: mine) == [.transfer, .addReserve, .edit, .delete])
         #expect(model.menuItems(for: wallet) == [.transfer, .edit, .delete])
     }
 
@@ -99,13 +99,13 @@ struct AccountMenuTests {
         #expect(dataVersion.value == maskedBefore)
     }
 
-    @Test("現金與活存詳細頁的選單跟列上的一樣")
+    @Test("現金與活存詳細頁的選單跟列上的一樣(預留子帳戶的新增與轉入只在帳戶頁)")
     func detailMenuMatchesRow() async {
         let mine = bank("mine", owner: me, joint: false)
         let accounts = await accountsModel(accounts: [.bank(mine)])
         let detail = accounts.makeAccountDetail(for: .bank(mine))
 
-        #expect(detail.menuItems == accounts.menuItems(for: .bank(mine)))
+        #expect(detail.menuItems == accounts.menuItems(for: .bank(mine)).filter { $0 != .addReserve && $0 != .transferToReserve })
     }
 }
 

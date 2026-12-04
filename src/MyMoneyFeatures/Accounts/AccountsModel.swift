@@ -213,8 +213,53 @@ public final class AccountsModel: Alerting {
                 paymentPresets: paymentPresets(for: card), showsRollover: showsRollover(card)
             )
         case .cash, .bank:
-            AccountMenuItem.items(for: account, canModify: canModify(account), canOperate: false, paymentPresets: [], showsRollover: false)
+            AccountMenuItem.items(
+                for: account, canModify: canModify(account), canOperate: false, paymentPresets: [], showsRollover: false,
+                hasReserves: !reserves(of: account.id).isEmpty
+            )
         }
+    }
+
+    // MARK: 預留金子帳戶(上游 ADR 0048、#377)
+
+    /// 掛在這個主帳戶下的預留金帳戶，依後端的順序。
+    func reserves(of id: AccountID) -> [BankAccount] {
+        bankAccounts.filter { $0.isReserve && $0.parentAccountID == id }
+    }
+
+    /// 活存帳戶分組：預留子帳戶排在主帳戶之下;主帳戶不在這個檢視範圍(或沒有主帳戶)時自己一組。順序跟後端一樣。
+    public var bankGroups: [BankAccountGroup] {
+        let visible = Set(bankAccounts.map(\.id))
+        return bankAccounts.compactMap { bank in
+            if bank.isReserve, let parent = bank.parentAccountID, parent != bank.id, visible.contains(parent) { return nil }
+            return BankAccountGroup(main: bank, reserves: bank.isReserve ? [] : reserves(of: bank.id))
+        }
+    }
+
+    /// 活存帳戶合計的拆解，例如「主帳戶 $50,000・預留金 $5,000」(後端的 `mainBankTotal`、`reserveBankTotal`);沒有預留金時是 `nil`。
+    public var bankBreakdownText: String? {
+        guard let summary, summary.reserveBalanceTotal > .zero else { return nil }
+        return "主帳戶 \(summary.mainBankBalanceTotal.formatted())・預留金 \(summary.reserveBalanceTotal.formatted())"
+    }
+
+    /// 新增預留子帳戶：活存帳戶，帶入預留旗標與所屬主帳戶。
+    public func makeEditor(addingReserveTo main: BankAccount) -> AccountEditorModel {
+        let editor = AccountEditorModel(
+            adding: .bank, bankAccounts: paymentAccountChoices, allBankAccounts: bankAccounts, repository: repository,
+            dataVersion: dataVersion
+        )
+        editor.isReserve = true
+        editor.parentAccountID = main.id
+        return editor
+    }
+
+    /// 轉入預留金：轉出是主帳戶、轉入是它的第一個預留子帳戶。
+    public func makeTransferToReserve(from main: BankAccount) -> TransferModel {
+        TransferModel(
+            repository: repository, dataVersion: dataVersion, today: today, preferredFrom: main.id,
+            preferredTo: reserves(of: main.id).first?.id,
+            fromMemory: context.accountMemory(.transferFrom), toMemory: context.accountMemory(.transferTo)
+        )
     }
 
     /// 現金與活存帳戶詳細頁(點列 push):跟帳戶頁同一個帳戶檢視範圍。
@@ -248,11 +293,17 @@ public final class AccountsModel: Alerting {
     }
 
     public func makeEditor(adding kind: AccountKind) -> AccountEditorModel {
-        AccountEditorModel(adding: kind, bankAccounts: paymentAccountChoices, repository: repository, dataVersion: dataVersion)
+        AccountEditorModel(
+            adding: kind, bankAccounts: paymentAccountChoices, allBankAccounts: bankAccounts, repository: repository,
+            dataVersion: dataVersion
+        )
     }
 
     public func makeEditor(editing account: Account) -> AccountEditorModel {
-        AccountEditorModel(editing: account, bankAccounts: paymentAccountChoices, repository: repository, dataVersion: dataVersion)
+        AccountEditorModel(
+            editing: account, bankAccounts: paymentAccountChoices, allBankAccounts: bankAccounts, repository: repository,
+            dataVersion: dataVersion
+        )
     }
 
     /// 現金錢包的餘額合計;還沒載入時是 `nil`。
@@ -336,7 +387,11 @@ extension Account {
     /// 帳戶選單項目的副標題：類型加歸屬，例如「現金錢包・個人私帳」。選擇列的值只放名稱，餘額另起一列「可用餘額」
     /// (DESIGN.md「列與欄位」第 7 條，#78)。類型照實標示(web 的週期收支把現金錢包標成「信用卡」,不照抄);
     /// 歸屬寫完整名稱(#150)。
-    public var menuSubtitle: String { "\(kind.title)・\(OwnershipName.title(isShared: isJointFund))" }
+    /// 預留金帳戶多標「預留金」(上游 ADR 0048),例如「活存帳戶・預留金・個人私帳」。
+    public var menuSubtitle: String {
+        let reserve = if case .bank(let bank) = self, bank.isReserve { ["預留金"] } else { [String]() }
+        return ([kind.title] + reserve + [OwnershipName.title(isShared: isJointFund)]).joined(separator: "・")
+    }
 
     /// 現金錢包和銀行存款帳戶的餘額;信用卡沒有「餘額」,是 `nil`。
     public var fundsBalance: Money? {
@@ -351,6 +406,24 @@ extension Account {
 extension ReceivingAccount {
     /// 撥款報銷收款帳戶選單項目的副標題：類型。不含餘額(其他成員個人私帳的餘額不公開)。
     public var menuSubtitle: String { kind.title }
+}
+
+/// 帳戶頁的一組活存帳戶：主帳戶與掛在它下面的預留金帳戶(上游 ADR 0048)。
+public struct BankAccountGroup: Identifiable, Sendable {
+    public let main: BankAccount
+    public let reserves: [BankAccount]
+
+    public var id: AccountID { main.id }
+
+    /// 整戶合計：主帳戶加子帳戶的餘額(顯示用，各帳戶餘額是後端的值)。
+    public var total: Money { reserves.reduce(main.balance) { $0 + $1.balance } }
+
+    /// 有子帳戶時的拆解，例如「主帳戶 $50,000・預留金 $5,000」;沒有是 `nil`。
+    public var breakdownText: String? {
+        guard !reserves.isEmpty else { return nil }
+        let reserved = reserves.reduce(Money.zero) { $0 + $1.balance }
+        return "主帳戶 \(main.balance.formatted())・預留金 \(reserved.formatted())"
+    }
 }
 
 /// 帳戶頁組成比例條的一段(#119)。

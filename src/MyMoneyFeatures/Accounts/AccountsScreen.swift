@@ -151,6 +151,10 @@ struct AccountsScreen: View {
         switch item {
         case .transfer:
             transfer = model.makeTransfer(into: account)
+        case .addReserve:
+            if case .bank(let bank) = account { editor = EditorSheet(model.makeEditor(addingReserveTo: bank)) }
+        case .transferToReserve:
+            if case .bank(let bank) = account { transfer = model.makeTransferToReserve(from: bank) }
         case .edit:
             editor = EditorSheet(model.makeEditor(editing: account))
         case .delete:
@@ -288,13 +292,24 @@ struct AccountsScreen: View {
                     actionTitle: "立即新增\(Terms.bankAccount)", identifier: "accounts.emptyAdd.bank"
                 ) { editor = EditorSheet(model.makeEditor(adding: .bank)) }
             }
-            ForEach(model.bankAccounts) { account in
+            // 預留金子帳戶排在主帳戶之下;主帳戶的大金額是整戶合計，底下拆成主帳戶與預留金(上游 ADR 0048、#377)。
+            ForEach(model.bankGroups) { group in
+                let account = group.main
                 accountRow(.bank(account)) {
                     fundCard(
-                        name: account.name, symbol: "building.columns", colorHex: account.colorHex, isJointFund: account.isJointFund,
-                        balance: account.balance, balanceTitle: "餘額", warnsWhenNegative: true,
-                        debit: model.debitPreview(for: account)
+                        name: account.name, symbol: account.isReserve ? "archivebox" : "building.columns", colorHex: account.colorHex,
+                        isJointFund: account.isJointFund, isReserve: account.isReserve,
+                        balance: group.total, balanceTitle: group.reserves.isEmpty ? "餘額" : "整戶合計", warnsWhenNegative: true,
+                        debit: model.debitPreview(for: account), breakdown: group.breakdownText
                     )
+                }
+                ForEach(group.reserves) { reserve in
+                    accountRow(.bank(reserve)) {
+                        fundCard(
+                            name: reserve.name, symbol: "archivebox", colorHex: reserve.colorHex, isJointFund: reserve.isJointFund,
+                            isReserve: true, balance: reserve.balance, balanceTitle: "餘額", warnsWhenNegative: true
+                        )
+                    }
                 }
             }
         }
@@ -317,15 +332,16 @@ struct AccountsScreen: View {
     /// 現金錢包、銀行存款帳戶的卡片(#119、#138):名稱加大金額，下面一行小字是歸屬(家庭公帳或個人私帳)。
     /// VoiceOver 念名稱、餘額、歸屬。
     private func fundCard(
-        name: String, symbol: String, colorHex: String, isJointFund: Bool, balance: Money, balanceTitle: String,
-        warnsWhenNegative: Bool = false, debit: BankDebitPreview? = nil
+        name: String, symbol: String, colorHex: String, isJointFund: Bool, isReserve: Bool = false, balance: Money,
+        balanceTitle: String, warnsWhenNegative: Bool = false, debit: BankDebitPreview? = nil, breakdown: String? = nil
     ) -> some View {
-        NumberCard(
+        let caption = (isReserve ? ["預留金"] : []) + [OwnershipName.title(isShared: isJointFund)]
+        return NumberCard(
             title: name, symbol: symbol, symbolColor: Color(hex: colorHex) ?? .gray,
-            amount: warnsWhenNegative ? .stock(balance) : .plain(balance), caption: OwnershipName.title(isShared: isJointFund),
-            spokenText: "\(name),\(balanceTitle) \(balance.spokenText),\(OwnershipName.title(isShared: isJointFund))"
-                + (debit.map { ",\($0.spokenText)" } ?? ""),
-            notes: debit?.notes ?? [], reservesMenuSpace: true
+            amount: warnsWhenNegative ? .stock(balance) : .plain(balance), caption: caption.joined(separator: "・"),
+            spokenText: "\(name),\(balanceTitle) \(balance.spokenText),\(caption.joined(separator: "，"))"
+                + (breakdown.map { ",\($0)" } ?? "") + (debit.map { ",\($0.spokenText)" } ?? ""),
+            notes: (breakdown.map { [CardNote(text: $0)] } ?? []) + (debit?.notes ?? []), reservesMenuSpace: true
         )
     }
 

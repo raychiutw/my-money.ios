@@ -136,6 +136,9 @@ private struct AccountBody: Encodable {
     /// 信用卡的預設扣款帳戶(上游 `3d09060`):只有信用卡會送。後端的 PUT 對「欄位沒送」是保留原值、對 `null` 才是清除,
     /// 所以沒綁定要送**明確的 `null`**——省略欄位使用者就清不掉。現金與活存帳戶完全不送。
     let paymentAccount: PaymentAccountField
+    /// 預留金帳戶(上游 ADR 0048):只有活存帳戶送，`nil` 是不送;主帳戶沒有時送明確的 `null`。
+    let isReserve: Int?
+    let parentAccountID: String?
 
     enum PaymentAccountField {
         case omitted
@@ -150,6 +153,8 @@ private struct AccountBody: Encodable {
         case paymentDueDay = "payment_due_day"
         case paymentAccountID = "payment_account_id"
         case isJoint = "is_joint"
+        case isReserve = "is_reserve"
+        case parentAccountID = "parent_account_id"
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -168,6 +173,14 @@ private struct AccountBody: Encodable {
         }
         try container.encode(color, forKey: .color)
         try container.encode(isJoint, forKey: .isJoint)
+        if let isReserve {
+            try container.encode(isReserve, forKey: .isReserve)
+            if let parentAccountID {
+                try container.encode(parentAccountID, forKey: .parentAccountID)
+            } else {
+                try container.encodeNil(forKey: .parentAccountID)
+            }
+        }
     }
 
     init(_ draft: AccountDraft) {
@@ -183,6 +196,8 @@ private struct AccountBody: Encodable {
             color = wallet.colorHex
             isJoint = wallet.isJointFund ? 1 : 0
             paymentAccount = .omitted
+            isReserve = nil
+            parentAccountID = nil
         case .bank(let bank):
             type = "bank"
             name = bank.name
@@ -194,6 +209,8 @@ private struct AccountBody: Encodable {
             color = bank.colorHex
             isJoint = bank.isJointFund ? 1 : 0
             paymentAccount = .omitted
+            isReserve = bank.isReserve ? 1 : 0
+            parentAccountID = bank.parentAccountID?.rawValue
         case .creditCard(let card):
             type = "credit_card"
             name = card.name
@@ -204,6 +221,8 @@ private struct AccountBody: Encodable {
             paymentDueDay = card.paymentDueDay
             color = card.colorHex
             isJoint = card.isJointFund ? 1 : 0
+            isReserve = nil
+            parentAccountID = nil
             switch card.paymentAccount {
             case .unchanged: paymentAccount = .omitted
             case .none: paymentAccount = .cleared
@@ -245,6 +264,9 @@ private struct AccountDTO: Decodable {
     let ownerName: String?
     /// 他人的個人信用卡在公帳範圍經過脫敏(上游 ADR 0015);沒有這個欄位時是 `nil`。
     let isMasked: LenientBool?
+    /// 預留金帳戶(0/1)與所屬主帳戶(上游 ADR 0048);舊的回應沒有。
+    let isReserve: Int?
+    let parentAccountID: String?
 
     enum CodingKeys: String, CodingKey {
         case id, name, type, balance, unbilled, color
@@ -263,6 +285,8 @@ private struct AccountDTO: Decodable {
         case statementDay = "statement_day"
         case paymentDueDay = "payment_due_day"
         case isJoint = "is_joint"
+        case isReserve = "is_reserve"
+        case parentAccountID = "parent_account_id"
     }
 
     private var debtMatrix: DebtMatrix? {
@@ -288,7 +312,9 @@ private struct AccountDTO: Decodable {
                 colorHex: color,
                 balance: Money(balance),
                 isJointFund: isJoint == 1,
-                ownerID: userID.map(UserID.init)
+                ownerID: userID.map(UserID.init),
+                isReserve: isReserve == 1,
+                parentAccountID: parentAccountID.map(AccountID.init)
             ))
         case "credit_card":
             return .creditCard(CreditCard(
