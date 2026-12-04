@@ -130,9 +130,17 @@ struct RecurringScreen: View {
     }
 
     /// 摘要：週期支出每月平均是主數字，其餘是一般列(DESIGN.md「列與欄位」第 6 條，#77)。
+    /// 有準備金池時(上游 ADR 0047、0048、#378),主數字改成本月待預留(含追補、扣除已繳),其餘列是後端的值;缺口用警示色加文字。
     private var summarySection: some View {
         Section {
-            SummaryRow(title: Terms.expenseAmortization, amount: .outflow(model.monthlyExpense))
+            if let pool = model.reservePool {
+                SummaryRow(title: "本月待預留", amount: .outflow(pool.remainingMonthlyExpense))
+                ForEach(model.reservePoolRows, id: \.title) { row in
+                    AmountRow(title: row.title, amount: row.isWarning ? .outflow(row.amount) : .plain(row.amount))
+                }
+            } else {
+                SummaryRow(title: Terms.expenseAmortization, amount: .outflow(model.monthlyExpense))
+            }
             AmountRow(title: Terms.incomeAmortization, amount: .inflow(model.monthlyIncome))
             AmountRow(title: "每月週期淨額", amount: .net(model.monthlyNet))
         }
@@ -145,7 +153,8 @@ struct RecurringScreen: View {
     private func row(_ item: RecurringItem) -> some View {
         let status = RecurringRow.Status(
             settlement: model.settlementText(for: item), amortization: model.amortizationText(for: item),
-            isSettled: model.isSettled(item), monthlyShare: model.settlement(for: item)?.monthlyShare
+            isSettled: model.isSettled(item), monthlyShare: model.settlement(for: item)?.monthlyShare,
+            reserveNotes: model.reserveNotes(for: item)
         )
         if model.canModify(item) {
             Button {
@@ -202,6 +211,8 @@ private struct RecurringRow: View {
         var amortization: String?
         var isSettled = false
         var monthlyShare: Money?
+        /// 長週期項目的準備金提示(#378),每則可以自然換行。
+        var reserveNotes: [String] = []
     }
 
     let item: RecurringItem
@@ -236,7 +247,10 @@ private struct RecurringRow: View {
         .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
         .opacity(status.isSettled ? 0.6 : 1)
-        .accessibilityLabel([item.spokenText(monthlyShare: status.monthlyShare), status.settlement].compactMap { $0 }.joined(separator: "，"))
+        .accessibilityLabel(
+            ([item.spokenText(monthlyShare: status.monthlyShare), status.settlement].compactMap { $0 } + status.reserveNotes)
+                .joined(separator: "，")
+        )
         .accessibilityHint(lockHint ?? "")
     }
 
@@ -262,6 +276,12 @@ private struct RecurringRow: View {
                 Label(settlement, systemImage: "checkmark.circle.fill")
                     .font(.subheadline)
                     .foregroundStyle(.green)
+            }
+            ForEach(status.reserveNotes, id: \.self) { note in
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

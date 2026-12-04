@@ -391,5 +391,7 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | `recurring-settle.json`、`recurring-settle-missing.json` | `POST /recurring/:id/settle {settled: true, month: 2026-12}`(房租);不存在的 id | 200、404 | 標記本期已繳;找不到時的訊息 |
 | `recurring-unsettle.json` | `POST /recurring/:id/settle {settled: false, month: 2026-12}` | 500 | **上游 bug 的證據**:取消已繳一律回 500(疑似 D1 LIKE 樣式長度上限),iOS 改用 `/forecast/settle` 取消(還原時也是這樣清掉的) |
 | `recurring-amortize-settled.json`、`forecast-recurring-settled.json` | `GET /recurring/amortize?scope=all`、`GET /forecast?scope=all`,房租標記本期已繳之後 | 200 | 每一項的 `is_settled_current_cycle`、`settled_source: manual`、`settled_amount_this_cycle`;預測當月那一筆也是已繳 |
+| `recurring-amortize-shortfall.json` | `GET /recurring/amortize?scope=all`,沒有預留金帳戶 | 200 | 預留不足:年繳保費缺口 20,000、往後平攤 2 個月每月 +10,000,本月待預留 24,000 |
+| `recurring-amortize-reserve-enough.json` | 同上，暫時建立 30,000 的預留金子帳戶(錄完刪除) | 200 | 預留足夠：沒有追補，`actual_reserve_balance` 30,000、`allocated_reserve_balance` 20,000 |
 | `bot-bindings-delete-data-message.json` | `DELETE /bot/bindings/fixture-nonexistent-binding`(不存在的 id,不動到資料;上游 `63d438c`) | 200 | 訊息型成功回應改成 `{success, data:{message}, message}`,頂層 `message` 仍在;舊的 `bot-bindings-delete.json` 留著當舊格式 |
 

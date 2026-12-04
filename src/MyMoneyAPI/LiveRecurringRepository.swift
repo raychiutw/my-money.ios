@@ -120,20 +120,47 @@ private struct AmortizationDTO: Decodable {
         let isSettledCurrentCycle: Bool?
         let settledSource: String?
         let settledAmountThisCycle: Decimal?
+        let cycle: String?
+        let remainingMonthlyShare: Decimal?
+        let accumulatedMonths: Int?
+        let accumulatedSinkingFund: Decimal?
+        let shortfallAmount: Decimal?
+        let catchupMonthlyAdd: Decimal?
+        let remainingMonthsToDue: Int?
 
         enum CodingKeys: String, CodingKey {
-            case id
+            case id, cycle
             case monthlyShare = "monthly_share"
             case isSettledCurrentCycle = "is_settled_current_cycle"
             case settledSource = "settled_source"
             case settledAmountThisCycle = "settled_amount_this_cycle"
+            case remainingMonthlyShare = "remaining_monthly_share"
+            case accumulatedMonths = "accumulated_months"
+            case accumulatedSinkingFund = "accumulated_sinking_fund"
+            case shortfallAmount = "shortfall_amount"
+            case catchupMonthlyAdd = "catchup_monthly_add"
+            case remainingMonthsToDue = "remaining_months_to_due"
         }
 
         var settlement: RecurringSettlement? {
             guard let isSettledCurrentCycle, let monthlyShare else { return nil }
             return RecurringSettlement(
                 isSettled: isSettledCurrentCycle, source: settledSource.flatMap(RecurringSettlement.Source.init(rawValue:)),
-                settledAmount: Money(settledAmountThisCycle ?? 0), monthlyShare: Money(monthlyShare)
+                settledAmount: Money(settledAmountThisCycle ?? 0), monthlyShare: Money(monthlyShare),
+                remainingMonthlyShare: remainingMonthlyShare.map(Money.init), sinkingFund: sinkingFund
+            )
+        }
+
+        /// 只有長週期項目(雙月以上)有準備金。
+        private var sinkingFund: RecurringSinkingFund? {
+            guard
+                let cycle, let parsed = RecurringCycle(rawValue: cycle), parsed.months >= 2,
+                let accumulatedMonths, let accumulatedSinkingFund
+            else { return nil }
+            return RecurringSinkingFund(
+                accumulatedMonths: accumulatedMonths, accumulatedFund: Money(accumulatedSinkingFund),
+                shortfall: Money(shortfallAmount ?? 0), catchupMonthlyAdd: Money(catchupMonthlyAdd ?? 0),
+                remainingMonthsToDue: remainingMonthsToDue ?? 1
             )
         }
     }
@@ -143,6 +170,14 @@ private struct AmortizationDTO: Decodable {
     let settledMonthlyExpense: Decimal?
     let settledMonthlyIncome: Decimal?
     let items: [Item]?
+    let remainingMonthlyExpense: Decimal?
+    let catchupMonthlyAdd: Decimal?
+    let accumulatedSinkingFund: Decimal?
+    let actualReserveBalance: Decimal?
+    let reserveShortfall: Decimal?
+    let annualTotalExpense: Decimal?
+    let annualSettledExpense: Decimal?
+    let annualRemainingExpense: Decimal?
 
     enum CodingKeys: String, CodingKey {
         case monthlyExpense = "monthly_expense"
@@ -150,6 +185,25 @@ private struct AmortizationDTO: Decodable {
         case settledMonthlyExpense = "settled_monthly_expense"
         case settledMonthlyIncome = "settled_monthly_income"
         case items
+        case remainingMonthlyExpense = "remaining_monthly_expense"
+        case catchupMonthlyAdd = "catchup_monthly_add"
+        case accumulatedSinkingFund = "accumulated_sinking_fund"
+        case actualReserveBalance = "actual_reserve_balance"
+        case reserveShortfall = "reserve_shortfall"
+        case annualTotalExpense = "annual_total_expense"
+        case annualSettledExpense = "annual_settled_expense"
+        case annualRemainingExpense = "annual_remaining_expense"
+    }
+
+    /// 上游 ADR 0047、0048 的準備金池;舊的回應沒有 `remaining_monthly_expense` 時是 `nil`。
+    private var pool: RecurringReservePool? {
+        guard let remainingMonthlyExpense else { return nil }
+        return RecurringReservePool(
+            remainingMonthlyExpense: Money(remainingMonthlyExpense), catchupMonthlyAdd: Money(catchupMonthlyAdd ?? 0),
+            accumulatedSinkingFund: Money(accumulatedSinkingFund ?? 0), actualReserveBalance: Money(actualReserveBalance ?? 0),
+            reserveShortfall: Money(reserveShortfall ?? 0), annualTotalExpense: Money(annualTotalExpense ?? 0),
+            annualSettledExpense: Money(annualSettledExpense ?? 0), annualRemainingExpense: Money(annualRemainingExpense ?? 0)
+        )
     }
 
     var amortization: RecurringAmortization {
@@ -160,7 +214,7 @@ private struct AmortizationDTO: Decodable {
         return RecurringAmortization(
             monthlyExpense: Money(monthlyExpense), monthlyIncome: Money(monthlyIncome),
             settledMonthlyExpense: Money(settledMonthlyExpense ?? 0), settledMonthlyIncome: Money(settledMonthlyIncome ?? 0),
-            settlements: settlements
+            settlements: settlements, pool: pool
         )
     }
 }

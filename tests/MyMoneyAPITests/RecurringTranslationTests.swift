@@ -261,9 +261,17 @@ struct RecurringTranslationTests {
         let amortization = try await repository.amortization(scope: .all)
 
         let rent = try #require(amortization.settlements[RecurringItemID("46105044-a9d2-4e49-bf37-215361aabf32")])
-        #expect(rent == RecurringSettlement(isSettled: true, source: .manual, settledAmount: Money(12000), monthlyShare: Money(12000)))
+        #expect(rent.isSettled)
+        #expect(rent.source == .manual)
+        #expect(rent.settledAmount == Money(12000))
+        #expect(rent.monthlyShare == Money(12000))
+        #expect(rent.remainingMonthlyShare == .zero)
+        #expect(rent.sinkingFund == nil, "每月項目沒有準備金")
         let insurance = try #require(amortization.settlements[RecurringItemID("d7cb10c9-1937-46bd-89d3-9d503753f14e")])
-        #expect(insurance == RecurringSettlement(isSettled: false, source: nil, settledAmount: .zero, monthlyShare: Money(2000)))
+        #expect(!insurance.isSettled)
+        #expect(insurance.source == nil)
+        #expect(insurance.settledAmount == .zero)
+        #expect(insurance.monthlyShare == Money(2000))
         #expect(amortization.settledMonthlyExpense == Money(12000))
     }
 
@@ -315,6 +323,47 @@ struct RecurringTranslationTests {
         await #expect(throws: RepositoryError.rejected("找不到對應的週期收支項目")) {
             try await repository.setSettled(true, for: rent(), month: CalendarMonth(year: 2026, month: 12))
         }
+    }
+
+    // MARK: 一年內週期準備金池與預留不足追補(上游 ADR 0047、0048、#378)
+
+    @Test("預留不足：本月待預留含追補，讀出準備金池與長週期項目的準備金、缺口、往後平攤")
+    func reservePoolShortfall() async throws {
+        try stub.reply(status: 200, fixture: "recurring-amortize-shortfall.json")
+
+        let amortization = try await repository.amortization(scope: .all)
+
+        #expect(amortization.pool == RecurringReservePool(
+            remainingMonthlyExpense: Money(24000), catchupMonthlyAdd: Money(10000), accumulatedSinkingFund: Money(22000),
+            actualReserveBalance: .zero, reserveShortfall: Money(20000), annualTotalExpense: Money(168000),
+            annualSettledExpense: .zero, annualRemainingExpense: Money(168000)
+        ))
+        let insurance = try #require(amortization.settlements[RecurringItemID("d7cb10c9-1937-46bd-89d3-9d503753f14e")])
+        #expect(insurance.sinkingFund == RecurringSinkingFund(
+            accumulatedMonths: 11, accumulatedFund: Money(22000), shortfall: Money(20000), catchupMonthlyAdd: Money(10000),
+            remainingMonthsToDue: 2
+        ))
+        #expect(insurance.remainingMonthlyShare == Money(12000))
+    }
+
+    @Test("預留足夠：沒有追補與缺口，預留金帳戶已存是後端的值")
+    func reservePoolEnough() async throws {
+        try stub.reply(status: 200, fixture: "recurring-amortize-reserve-enough.json")
+
+        let amortization = try await repository.amortization(scope: .all)
+
+        #expect(amortization.pool?.remainingMonthlyExpense == Money(14000))
+        #expect(amortization.pool?.actualReserveBalance == Money(30000))
+        #expect(amortization.pool?.reserveShortfall == .zero)
+        let insurance = try #require(amortization.settlements[RecurringItemID("d7cb10c9-1937-46bd-89d3-9d503753f14e")])
+        #expect(insurance.sinkingFund?.catchupMonthlyAdd == .zero)
+        #expect(insurance.remainingMonthlyShare == Money(2000))
+    }
+
+    @Test("舊的回應沒有準備金池")
+    func noPool() async throws {
+        try stub.reply(status: 200, fixture: "recurring-amortize.json")
+        #expect(try await repository.amortization(scope: .all).pool == nil)
     }
 }
 

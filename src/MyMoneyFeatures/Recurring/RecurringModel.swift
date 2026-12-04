@@ -190,6 +190,43 @@ public final class RecurringModel: Alerting {
         await load()
     }
 
+    // MARK: 一年內週期準備金池(上游 ADR 0047、0048、#378)
+
+    /// 準備金池;舊的後端沒有時是 `nil`(摘要維持原樣)。
+    public var reservePool: RecurringReservePool? { amortization.pool }
+
+    /// 摘要裡本月待預留以外的列;追補與缺口大於 0 才列，缺口用警示色。全部是後端的值。
+    public var reservePoolRows: [ReservePoolRow] {
+        guard let pool = reservePool else { return [] }
+        var rows = [ReservePoolRow(title: "每月平均", amount: monthlyExpense)]
+        if pool.catchupMonthlyAdd > .zero { rows.append(ReservePoolRow(title: "預留不足追補", amount: pool.catchupMonthlyAdd)) }
+        rows += [
+            ReservePoolRow(title: "一年內週期支出", amount: pool.annualTotalExpense),
+            ReservePoolRow(title: "已繳", amount: pool.annualSettledExpense),
+            ReservePoolRow(title: "尚待支付", amount: pool.annualRemainingExpense),
+            ReservePoolRow(title: "預留金帳戶已存", amount: pool.actualReserveBalance),
+        ]
+        if pool.reserveShortfall > .zero {
+            rows.append(ReservePoolRow(title: "預留缺口", amount: pool.reserveShortfall, isWarning: true))
+        }
+        return rows
+    }
+
+    /// 長週期項目列上的準備金提示(沒繳時):應留準備金、前期預留不足往後平攤、調整後本月應預留(有追補時)。
+    public func reserveNotes(for item: RecurringItem) -> [String] {
+        guard let settlement = settlement(for: item), !settlement.isSettled, let fund = settlement.sinkingFund,
+              fund.accumulatedFund > .zero
+        else { return [] }
+        var notes = ["應留準備金 \(fund.accumulatedFund.formatted())(已累 \(fund.accumulatedMonths) 個月)"]
+        if fund.catchupMonthlyAdd > .zero {
+            notes.append(
+                "預留不足 \(fund.shortfall.formatted())・往後平攤 \(fund.remainingMonthsToDue) 個月(+\(fund.catchupMonthlyAdd.formatted())／月)"
+            )
+            if let remaining = settlement.remainingMonthlyShare { notes.append("本月應預留 \(remaining.formatted())") }
+        }
+        return notes
+    }
+
     /// 說明 alert 的標題。
     public let lockAlertTitle = "不能編輯這個週期收支"
 
@@ -311,4 +348,11 @@ extension RecurringCycle {
     public var pickerLabel: String {
         self == .monthly || self == .weekly ? label : "\(label)(\(months) 個月)"
     }
+}
+
+/// 週期收支摘要裡準備金池的一列(後端的值)。
+public struct ReservePoolRow: Hashable, Sendable {
+    public let title: String
+    public let amount: Money
+    public var isWarning = false
 }

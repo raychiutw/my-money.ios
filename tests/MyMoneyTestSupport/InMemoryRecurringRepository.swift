@@ -36,6 +36,12 @@ public actor InMemoryRecurringRepository: RecurringRepository {
     public private(set) var settleRequests: [SettleRequest] = []
     private var settlements: [RecurringItemID: RecurringSettlement] = [:]
     private var settleGate: Gate?
+    private var pool: RecurringReservePool?
+
+    /// 準備金池(上游 ADR 0047、0048);沒設是 `nil`(舊的後端)。
+    public func setPool(_ pool: RecurringReservePool?) {
+        self.pool = pool
+    }
 
     /// `items(scope:)` 被呼叫的次數，用來確認有沒有重抓。
     public private(set) var fetchCount = 0
@@ -123,7 +129,7 @@ public actor InMemoryRecurringRepository: RecurringRepository {
             shown[item.id] = settlements[item.id]
                 ?? RecurringSettlement(isSettled: false, source: nil, settledAmount: .zero, monthlyShare: item.monthlyAmortization)
         }
-        return RecurringAmortization(monthlyExpense: total(.expense), monthlyIncome: total(.income), settlements: shown)
+        return RecurringAmortization(monthlyExpense: total(.expense), monthlyIncome: total(.income), settlements: shown, pool: pool)
     }
 
     /// 跟後端一樣：標記是手動已繳(本期已繳金額是整期);取消回到未繳。
