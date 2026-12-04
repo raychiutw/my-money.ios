@@ -11,6 +11,8 @@ public final class RecurringModel: Alerting {
     public private(set) var phase: Phase = .loading
     public private(set) var items: [RecurringItem] = []
     private var amortization: RecurringAmortization = .zero
+    /// 正在送出本期已繳的項目。
+    private var settlingIDs: Set<RecurringItemID> = []
 
     /// 視角(上游 ADR 0016):預設全部;選過的視角記在 UserDefaults，下次沿用。
     public var scope: ViewScope {
@@ -129,6 +131,65 @@ public final class RecurringModel: Alerting {
         permissions?.current.canModify(item) ?? true
     }
 
+    // MARK: 本期已繳(上游 ADR 0047、#376)
+
+    /// 能不能標記本期已繳：跟編輯同一個權限(個人私帳只有建立者;家庭公帳是建立者或家庭管理員)。
+    public func canSettle(_ item: RecurringItem) -> Bool { canModify(item) }
+
+    /// 這一項的本期已繳狀態(後端的 `/recurring/amortize`);還沒載入或舊的後端是 `nil`。
+    public func settlement(for item: RecurringItem) -> RecurringSettlement? {
+        amortization.settlements[item.id]
+    }
+
+    /// 已繳時是 `true`(列的名稱與金額變淡)。
+    public func isSettled(_ item: RecurringItem) -> Bool {
+        settlement(for: item)?.isSettled ?? false
+    }
+
+    /// 列上的已繳狀態，例如「本期已繳・記帳自動匹配」「本期已繳・已豁免預留」「本期已入帳」;
+    /// 每週項目本月只繳了一部分時是「本月已繳 $1,400」;沒繳是 `nil`(跟 web 的徽章一樣)。
+    public func settlementText(for item: RecurringItem) -> String? {
+        guard let settlement = settlement(for: item) else { return nil }
+        let isIncome = item.type == .income
+        if settlement.isSettled {
+            let head = isIncome ? "本期已入帳" : "本期已繳"
+            switch settlement.source {
+            case .transaction: return "\(head)・記帳自動匹配"
+            case .manual, nil: return isIncome ? head : "\(head)・已豁免預留"
+            }
+        }
+        guard settlement.settledAmount > .zero else { return nil }
+        return "\(isIncome ? "本月已入帳" : "本月已繳") \(settlement.settledAmount.formatted())"
+    }
+
+    /// 滑動動作與選單的標題。
+    public func settleActionTitle(for item: RecurringItem) -> String {
+        let noun = item.type == .income ? "本期已入帳" : "本期已繳"
+        return isSettled(item) ? "取消\(noun)" : "標記\(noun)"
+    }
+
+    /// 金額下方的換算每月平均，例如「$2,000／月」:用後端的 `monthly_share`;還沒有時沿用本機的分攤。
+    /// 只有週期不是每月的週期支出才有。
+    public func amortizationText(for item: RecurringItem) -> String? {
+        guard item.showsMonthlyAmortization else { return nil }
+        return "\((settlement(for: item)?.monthlyShare ?? item.monthlyAmortization).formatted())／月"
+    }
+
+    /// 正在送出已繳的項目：送出期間那一項的動作停用。
+    public func isSettling(_ item: RecurringItem) -> Bool { settlingIDs.contains(item.id) }
+
+    /// 標記或取消本期已繳，月份一律是台灣時間的本月(明確帶，不依賴後端預設)。成功後遞增資料版本並重抓;
+    /// 失敗照顯示後端訊息(例如 403)。
+    public func toggleSettled(_ item: RecurringItem) async {
+        guard canSettle(item), !settlingIDs.contains(item.id) else { return }
+        let settled = !isSettled(item)
+        let month = CalendarMonth(today())
+        settlingIDs.insert(item.id)
+        defer { settlingIDs.remove(item.id) }
+        guard await commit(dataVersion, { try await repository.setSettled(settled, for: item, month: month) }) != nil else { return }
+        await load()
+    }
+
     /// 說明 alert 的標題。
     public let lockAlertTitle = "不能編輯這個週期收支"
 
@@ -215,12 +276,15 @@ extension RecurringItem {
     }
 
     /// VoiceOver 把整列念成一句，例如「年繳保費，週期支出 24,000 元，每年 1 月 15 號扣款，換算每月平均 2,000 元」。
-    public var spokenText: String {
+    public var spokenText: String { spokenText(monthlyShare: nil) }
+
+    /// 同上;換算每月平均有後端的 `monthly_share` 時用它。
+    func spokenText(monthlyShare: Money?) -> String {
         var parts = [name, "\(type == .income ? "週期收入" : "週期支出") \(amount.spokenText)", scheduleText]
         if let ownerName { parts.append("建立者 \(ownerName)") }
         parts.append(OwnershipName.title(isShared: isShared))
         if let accountText { parts.append("帳戶 \(accountText)") }
-        if showsMonthlyAmortization { parts.append("\(Terms.monthlyAverage) \(monthlyAmortization.spokenText)") }
+        if showsMonthlyAmortization { parts.append("\(Terms.monthlyAverage) \((monthlyShare ?? monthlyAmortization).spokenText)") }
         return parts.joined(separator: "，")
     }
 }

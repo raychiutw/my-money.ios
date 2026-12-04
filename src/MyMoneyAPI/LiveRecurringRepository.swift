@@ -21,7 +21,26 @@ public struct LiveRecurringRepository: RecurringRepository {
         let dto: AmortizationDTO = try await client.get(
             "/recurring/amortize", query: [URLQueryItem(name: "scope", value: scope.rawValue)]
         )
-        return RecurringAmortization(monthlyExpense: Money(dto.monthlyExpense), monthlyIncome: Money(dto.monthlyIncome))
+        return dto.amortization
+    }
+
+    /// 標記用 `POST /recurring/:id/settle`。取消在 prod 一律回 500(上游用 `LIKE` 刪除，疑似超過 D1 的 LIKE 樣式長度上限),
+    /// 所以改用預測的單筆已繳(`POST /forecast/settle`)逐一取消後端標記時寫入的兩個 key:
+    /// 月份 key `recurring:<id>:<YYYY-MM>` 與當月扣款日 key `recurring:<id>:<YYYY-MM-DD>`(每週項目沒有，送了也無妨)。見 parity。
+    public func setSettled(_ settled: Bool, for item: RecurringItem, month: CalendarMonth) async throws {
+        if settled {
+            let _: SettleResultDTO = try await client.send(
+                "POST", "/recurring/\(item.id.rawValue)/settle", body: RecurringSettleBody(settled: true, month: month.iso)
+            )
+            return
+        }
+        let day = min(max(item.dayOfCycle, 1), month.dayCount)
+        let prefix = "recurring:\(item.id.rawValue):\(month.iso)"
+        for key in [prefix, "\(prefix)-\(String(format: "%02d", day))"] {
+            let _: ForecastSettleResultDTO = try await client.send(
+                "POST", "/forecast/settle", body: ForecastSettleBody(eventKey: key, settled: false)
+            )
+        }
     }
 
     public func create(_ draft: RecurringDraft) async throws {
@@ -94,12 +113,82 @@ private struct RecurringItemDTO: Decodable {
 }
 
 private struct AmortizationDTO: Decodable {
+    /// 每一項的已繳狀態(上游 ADR 0047);舊的回應沒有這些欄位。來源不認得時當成沒有來源，不讓整份回應失敗。
+    struct Item: Decodable {
+        let id: String
+        let monthlyShare: Decimal?
+        let isSettledCurrentCycle: Bool?
+        let settledSource: String?
+        let settledAmountThisCycle: Decimal?
+
+        enum CodingKeys: String, CodingKey {
+            case id
+            case monthlyShare = "monthly_share"
+            case isSettledCurrentCycle = "is_settled_current_cycle"
+            case settledSource = "settled_source"
+            case settledAmountThisCycle = "settled_amount_this_cycle"
+        }
+
+        var settlement: RecurringSettlement? {
+            guard let isSettledCurrentCycle, let monthlyShare else { return nil }
+            return RecurringSettlement(
+                isSettled: isSettledCurrentCycle, source: settledSource.flatMap(RecurringSettlement.Source.init(rawValue:)),
+                settledAmount: Money(settledAmountThisCycle ?? 0), monthlyShare: Money(monthlyShare)
+            )
+        }
+    }
+
     let monthlyExpense: Decimal
     let monthlyIncome: Decimal
+    let settledMonthlyExpense: Decimal?
+    let settledMonthlyIncome: Decimal?
+    let items: [Item]?
 
     enum CodingKeys: String, CodingKey {
         case monthlyExpense = "monthly_expense"
         case monthlyIncome = "monthly_income"
+        case settledMonthlyExpense = "settled_monthly_expense"
+        case settledMonthlyIncome = "settled_monthly_income"
+        case items
+    }
+
+    var amortization: RecurringAmortization {
+        var settlements: [RecurringItemID: RecurringSettlement] = [:]
+        for item in items ?? [] {
+            if let settlement = item.settlement { settlements[RecurringItemID(item.id)] = settlement }
+        }
+        return RecurringAmortization(
+            monthlyExpense: Money(monthlyExpense), monthlyIncome: Money(monthlyIncome),
+            settledMonthlyExpense: Money(settledMonthlyExpense ?? 0), settledMonthlyIncome: Money(settledMonthlyIncome ?? 0),
+            settlements: settlements
+        )
+    }
+}
+
+private struct RecurringSettleBody: Encodable {
+    let settled: Bool
+    let month: String
+}
+
+private struct SettleResultDTO: Decodable {
+    let id: String
+}
+
+private struct ForecastSettleBody: Encodable {
+    let eventKey: String
+    let settled: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case eventKey = "event_key"
+        case settled
+    }
+}
+
+private struct ForecastSettleResultDTO: Decodable {
+    let eventKey: String
+
+    enum CodingKeys: String, CodingKey {
+        case eventKey = "event_key"
     }
 }
 

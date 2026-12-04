@@ -140,13 +140,50 @@ public struct RecurringDraft: Hashable, Sendable {
 public struct RecurringAmortization: Hashable, Sendable {
     public let monthlyExpense: Money
     public let monthlyIncome: Money
+    /// 本月已繳的週期支出份額、已入帳的週期收入份額(上游 ADR 0047,後端算好)。
+    public let settledMonthlyExpense: Money
+    public let settledMonthlyIncome: Money
+    /// 每一項的本期已繳狀態;舊的回應沒有時是空的。
+    public let settlements: [RecurringItemID: RecurringSettlement]
 
-    public init(monthlyExpense: Money, monthlyIncome: Money) {
+    public init(
+        monthlyExpense: Money, monthlyIncome: Money, settledMonthlyExpense: Money = .zero, settledMonthlyIncome: Money = .zero,
+        settlements: [RecurringItemID: RecurringSettlement] = [:]
+    ) {
         self.monthlyExpense = monthlyExpense
         self.monthlyIncome = monthlyIncome
+        self.settledMonthlyExpense = settledMonthlyExpense
+        self.settledMonthlyIncome = settledMonthlyIncome
+        self.settlements = settlements
     }
 
     public static let zero = RecurringAmortization(monthlyExpense: .zero, monthlyIncome: .zero)
+}
+
+/// 一項週期收支的本期已繳狀態(上游 ADR 0047):後端依記帳自動比對或手動標記判斷。
+public struct RecurringSettlement: Hashable, Sendable {
+    /// 已繳是怎麼判斷的。
+    public enum Source: String, Sendable {
+        /// 記帳自動比對到同名的收支明細。
+        case transaction
+        /// 手動標記本期已繳。
+        case manual
+    }
+
+    /// 本期(長週期是本期區間、每週是本月)已繳清。
+    public let isSettled: Bool
+    public let source: Source?
+    /// 本期已繳金額(每週項目本月只繳了一部分時小於每月平均)。
+    public let settledAmount: Money
+    /// 後端的換算每月平均(`monthly_share`)。
+    public let monthlyShare: Money
+
+    public init(isSettled: Bool, source: Source?, settledAmount: Money, monthlyShare: Money) {
+        self.isSettled = isSettled
+        self.source = source
+        self.settledAmount = settledAmount
+        self.monthlyShare = monthlyShare
+    }
 }
 
 /// 週期收支(`/recurring`)。
@@ -163,6 +200,9 @@ public protocol RecurringRepository: Sendable {
     func update(_ id: RecurringItemID, with draft: RecurringDraft) async throws
 
     func delete(_ id: RecurringItemID) async throws
+
+    /// 標記或取消這一項在這個月份的本期已繳(上游 ADR 0047);後端同步把預測當月那一筆也標成已繳。
+    func setSettled(_ settled: Bool, for item: RecurringItem, month: CalendarMonth) async throws
 
     /// 自己的週期收支的 CSV(`GET /export/recurring`,UTF-8 加 BOM),原樣回傳。
     func exportCSV() async throws -> Data

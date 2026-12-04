@@ -31,6 +31,15 @@ public struct CalendarMonth: Hashable, Comparable, Sendable {
         String(format: "%04d-%02d", year, month)
     }
 
+    /// 這個月有幾天(西曆)。
+    public var dayCount: Int {
+        switch month {
+        case 2: (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28
+        case 4, 6, 9, 11: 30
+        default: 31
+        }
+    }
+
     public var previous: CalendarMonth {
         month == 1 ? CalendarMonth(year: year - 1, month: 12) : CalendarMonth(year: year, month: month - 1)
     }

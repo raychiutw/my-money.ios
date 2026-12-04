@@ -138,20 +138,30 @@ struct RecurringScreen: View {
         }
     }
 
-    /// 點一下編輯;往左滑刪除(刪除前一律確認);右側 ⋯ 是編輯與刪除。不能改的項目(他人建立的家庭公帳，自己不是家庭管理員)
-    /// 點一下跳出說明,沒有左滑刪除與 ⋯ 選單(上游 ADR 0016)。
+    /// 點一下編輯;往左滑刪除(刪除前一律確認)、往右滑標記或取消本期已繳(上游 ADR 0047、#376);
+    /// 右側 ⋯ 是本期已繳、編輯與刪除。不能改的項目(他人建立的家庭公帳，自己不是家庭管理員)
+    /// 點一下跳出說明，沒有滑動動作與 ⋯ 選單(上游 ADR 0016)。
     @ViewBuilder
     private func row(_ item: RecurringItem) -> some View {
+        let status = RecurringRow.Status(
+            settlement: model.settlementText(for: item), amortization: model.amortizationText(for: item),
+            isSettled: model.isSettled(item), monthlyShare: model.settlement(for: item)?.monthlyShare
+        )
         if model.canModify(item) {
             Button {
                 editor = EditorSheet(model.makeEditor(editing: item))
             } label: {
-                RecurringRow(item: item)
+                RecurringRow(item: item, status: status)
             }
             .tint(.primary)
             .trailingMoreMenu(label: "\(item.name)的更多動作", identifier: "recurring.more.\(item.id.rawValue)") {
+                settleButton(item)
                 Button("編輯", systemImage: "pencil") { editor = EditorSheet(model.makeEditor(editing: item)) }
                 Button("刪除", systemImage: "trash", role: .destructive) { pendingDeletion = item }
+            }
+            .swipeActions(edge: .leading) {
+                settleButton(item)
+                    .tint(.green)
             }
             .swipeActions {
                 DestructiveSwipeButton { pendingDeletion = item }
@@ -160,10 +170,19 @@ struct RecurringScreen: View {
             Button {
                 explained = item
             } label: {
-                RecurringRow(item: item, lockHint: model.lockHint(for: item))
+                RecurringRow(item: item, status: status, lockHint: model.lockHint(for: item))
             }
             .tint(.primary)
         }
+    }
+
+    /// 標記或取消本期已繳;送出期間停用。
+    private func settleButton(_ item: RecurringItem) -> some View {
+        Button(model.settleActionTitle(for: item), systemImage: model.isSettled(item) ? "arrow.uturn.backward.circle" : "checkmark.circle") {
+            Task { await model.toggleSettled(item) }
+        }
+        .disabled(model.isSettling(item))
+        .accessibilityIdentifier("recurring.settle.\(item.id.rawValue)")
     }
 }
 
@@ -177,7 +196,16 @@ struct RecurringScreen: View {
 ///
 /// 放不下時(大字級)改成上下堆疊，金額一律單行。VoiceOver 把整列念成一句。
 private struct RecurringRow: View {
+    /// 後端算好的狀態(畫面 model 整理成文字):本期已繳、換算每月平均。
+    struct Status {
+        var settlement: String?
+        var amortization: String?
+        var isSettled = false
+        var monthlyShare: Money?
+    }
+
     let item: RecurringItem
+    var status = Status()
     /// 點不開的項目的 VoiceOver 提示(「點兩下查看為什麼不能編輯」)。
     var lockHint: String?
 
@@ -207,7 +235,8 @@ private struct RecurringRow: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.spokenText)
+        .opacity(status.isSettled ? 0.6 : 1)
+        .accessibilityLabel([item.spokenText(monthlyShare: status.monthlyShare), status.settlement].compactMap { $0 }.joined(separator: "，"))
         .accessibilityHint(lockHint ?? "")
     }
 
@@ -228,6 +257,12 @@ private struct RecurringRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
+            // 本期已繳(上游 ADR 0047):圖示加文字，不只靠變淡。
+            if let settlement = status.settlement {
+                Label(settlement, systemImage: "checkmark.circle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(.green)
+            }
         }
     }
 
@@ -243,7 +278,7 @@ private struct RecurringRow: View {
     /// 非每月週期支出的每月分攤平滑，例如「$2,000／月」。
     @ViewBuilder
     private var amortization: some View {
-        if let amortization = item.amortizationText {
+        if let amortization = status.amortization {
             Text(amortization)
                 .font(.subheadline)
                 .monospacedDigit()
