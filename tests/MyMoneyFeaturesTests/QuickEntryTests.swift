@@ -248,4 +248,108 @@ struct QuickEntryTests {
 
         #expect(await transactions.createdDrafts.last?.defersToNextStatement == false)
     }
+
+    // MARK: 家庭公用帳戶禁止記私帳(上游 308ad99、#260、#261,#387)
+
+    private let jointFund = Account.bank(SampleAccounts.meiJointFund)
+    private let jointCard = Account.creditCard(CreditCard(
+        id: AccountID("joint-card"), name: "家庭卡", colorHex: "#FFD4A0", billedDebt: .zero, unbilledDebt: .zero,
+        creditLimit: nil, statementDay: 15, paymentDueDay: 5, isJointFund: true
+    ))
+    private var mixedAccounts: [Account] { SampleAccounts.all + [jointFund, jointCard] }
+
+    @Test("歸屬選家庭公帳:帳戶清單是完整的(公用帳戶加本人私人帳戶,保留個人代墊公帳);選個人私帳:公用帳戶(含家庭信用卡)不列")
+    func personalEntryHidesJointAccounts() async {
+        let entry = await model(accounts: mixedAccounts)
+
+        entry.isShared = true
+        #expect(entry.selectableAccounts.map(\.id) == mixedAccounts.map(\.id))
+
+        entry.isShared = false
+        let ids = entry.selectableAccounts.map(\.id)
+        #expect(!ids.contains(jointFund.id) && !ids.contains(jointCard.id))
+        #expect(ids == SampleAccounts.all.map(\.id), "個人的存款與信用卡都還在")
+    }
+
+    @Test("已經選了公用帳戶再切到私帳:帳戶清空並寫提示,不替他選別的帳戶;重新選個人帳戶或切回公帳,提示就消失")
+    func switchingToPersonalClearsAJointAccount() async {
+        let entry = await model(accounts: mixedAccounts)
+        entry.accountID = jointFund.id
+
+        entry.isShared = false
+
+        #expect(entry.accountID == nil, "清空,不自動代選")
+        #expect(entry.accountNotice == "家庭公用帳戶不能記個人私帳，請改選個人帳戶或改記家庭公帳")
+
+        entry.accountID = SampleAccounts.savings.id
+        #expect(entry.accountNotice == nil, "重新選了就不再提示")
+
+        entry.accountID = nil
+        entry.isShared = true
+        #expect(entry.accountNotice == nil)
+    }
+
+    @Test("沒選帳戶或選的是個人帳戶時切到私帳:不清空、不提示")
+    func switchingToPersonalKeepsAPersonalAccount() async {
+        let entry = await model(accounts: mixedAccounts)
+        entry.isShared = false
+        #expect(entry.accountNotice == nil)
+
+        entry.isShared = true
+        entry.accountID = SampleAccounts.savings.id
+        entry.isShared = false
+
+        #expect(entry.accountID == SampleAccounts.savings.id)
+        #expect(entry.accountNotice == nil)
+    }
+
+    @Test("記住的帳戶是公用帳戶、這次是私帳:不帶入(歸屬會保留給下一筆,所以上次記公帳這次記私帳會遇到)")
+    func recalledJointAccountIsNotUsedForPersonalEntry() async {
+        let suite = "QuickEntryJointMemory-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let memory = AccountMemory(defaults: defaults, userID: UserID("me"), purpose: .quickEntry)
+        memory.remember(jointFund.id)
+        let entry = QuickEntryModel(
+            transactions: transactions, accounts: InMemoryAccountRepository(accounts: mixedAccounts, summary: .zero),
+            recurring: InMemoryRecurringRepository(items: []), dataVersion: dataVersion, accountMemory: memory, today: { today }
+        )
+        await entry.prepare()
+
+        entry.isShared = false
+        entry.startNewEntry()
+        #expect(entry.accountID == nil, "私帳不帶入公用帳戶")
+
+        entry.isShared = true
+        entry.startNewEntry()
+        #expect(entry.accountID == jointFund.id, "公帳照舊帶入")
+    }
+
+    @Test("私帳而名下沒有任何個人帳戶:送出時說明原因(請改記公帳或先建立個人帳戶),不送出")
+    func personalEntryWithoutPersonalAccount() async {
+        let entry = await model(accounts: [jointFund])
+        entry.isShared = false
+        entry.amountText = "100"
+
+        #expect(!(await entry.save()))
+        #expect(entry.errorMessage == "沒有個人帳戶可以記個人私帳，請改記家庭公帳，或先建立個人帳戶")
+        #expect(await transactions.createdDrafts.isEmpty)
+    }
+
+    @Test("後端仍然拒絕(例如別的裝置剛改了帳戶):照顯示後端的訊息,不改寫")
+    func backendRejectionIsShownAsIs() async {
+        let repository = InMemoryTransactionRepository(transactions: [])
+        await repository.fail(with: .rejected("家庭公用帳戶禁止記錄為私帳，請改選個人私帳帳戶或切換為公帳"))
+        let entry = QuickEntryModel(
+            transactions: repository, accounts: InMemoryAccountRepository(accounts: mixedAccounts, summary: .zero),
+            recurring: InMemoryRecurringRepository(items: []), dataVersion: dataVersion, today: { today }
+        )
+        await entry.prepare()
+        entry.isShared = false
+        entry.accountID = SampleAccounts.savings.id
+        entry.amountText = "100"
+
+        #expect(!(await entry.save()))
+        #expect(entry.errorMessage == "家庭公用帳戶禁止記錄為私帳，請改選個人私帳帳戶或切換為公帳")
+    }
 }

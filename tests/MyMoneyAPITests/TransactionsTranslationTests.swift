@@ -319,6 +319,21 @@ struct TransactionsTranslationTests {
         #expect(json["is_shared"] as? Int == 1)
     }
 
+    @Test("家庭公用帳戶記私帳:後端回 400,訊息原樣傳出(上游 308ad99,2026-12-06 從 prod 錄的)")
+    func createPersonalOnJointFundPassesMessage() async throws {
+        try stub.reply(status: 400, fixture: "transactions-create-personal-on-joint-fund.json")
+
+        await #expect(throws: RepositoryError.rejected("家庭公用帳戶禁止記錄為私帳，請改選個人私帳帳戶或切換為公帳")) {
+            try await repository.create(TransactionDraft(
+                accountID: AccountID("c70d655c-0238-4bd7-ba83-92e165437e87"), type: .expense, category: .dining, amount: Money(10),
+                note: "iOS 防線測試", date: CalendarDay(year: 2026, month: 12, day: 6), isShared: false
+            ))
+        }
+        let data = try #require(stub.requests.last?.httpBody)
+        let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(json["is_shared"] as? Int == 0, "送的是整數 0,後端的嚴格比對(=== 0)才會觸發")
+    }
+
     @Test("欄位不齊時原樣傳遞後端的訊息")
     func createFailurePassesMessage() async throws {
         try stub.reply(status: 400, fixture: "transactions-create-missing-fields.json")

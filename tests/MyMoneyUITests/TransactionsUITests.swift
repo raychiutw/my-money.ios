@@ -492,6 +492,44 @@ final class TransactionsUITests: XCTestCase {
         XCTAssertTrue(salary.exists, "沒有備註的列沒有用分類名稱念成一句話")
     }
 
+    /// 家庭公用帳戶禁止記私帳(上游 `308ad99`,#387):已選「小美的共同基金」再改成個人私帳,帳戶欄位清空並寫提示;
+    /// 私帳的帳戶清單不列公用帳戶、只列個人帳戶;提示在重新選了個人帳戶之後消失。
+    @MainActor
+    func testPersonalEntryCannotUseAJointAccount() throws {
+        let app = XCUIApplication.launchUITesting(flags: ["-uiTestingFamilyEntries"], signedIn: true)
+        app.tabBars.buttons["記帳"].tap()
+        app.buttons["transactions.add"].tap()
+        XCTAssertTrue(app.textFields["quickEntry.amount"].waitForExistence(timeout: 3), "沒有打開記一筆")
+
+        // 家庭公帳:公用帳戶可選。
+        app.chooseQuickEntryAccount("小美的共同基金")
+        XCTAssertFalse(app.staticTexts["form.accountNotice"].exists, "選公用帳戶的當下不該有提示")
+
+        // 改成個人私帳:公用帳戶被清空並提示。
+        let personal = app.buttons["個人私帳"]
+        app.revealInQuickEntry(personal)
+        personal.tap()
+        let notice = app.staticTexts["form.accountNotice"]
+        app.revealInQuickEntry(notice)
+        XCTAssertTrue(notice.exists, "已選的公用帳戶改成私帳之後沒有提示")
+        XCTAssertEqual(notice.label, "家庭公用帳戶不能記個人私帳，請改選個人帳戶或改記家庭公帳")
+        let accountRow = app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "帳戶")).firstMatch
+        XCTAssertFalse(accountRow.label.contains("小美的共同基金"), "公用帳戶沒有被清空:\(accountRow.label)")
+
+        // 私帳的帳戶清單只有個人帳戶。
+        accountRow.tap()
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "iOS 測試存款")).firstMatch.waitForExistence(timeout: 3),
+            "私帳的帳戶清單沒有個人帳戶"
+        )
+        XCTAssertFalse(
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "小美的共同基金")).firstMatch.exists,
+            "私帳的帳戶清單還列出家庭公用帳戶"
+        )
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "iOS 測試存款")).firstMatch.tap()
+        XCTAssertFalse(app.staticTexts["form.accountNotice"].waitForExistence(timeout: 1), "重新選了個人帳戶提示還在")
+    }
+
     /// 記一筆的支出／收入在 sheet 導覽列中間(分段控制);歸屬是表單裡一般的選擇列，表單裡沒有分段控制(#65)。
     /// 切到收入、歸屬選個人私帳，記一筆 250 元後，列表上是一筆個人私帳的收入。
     @MainActor

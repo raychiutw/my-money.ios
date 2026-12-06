@@ -7,7 +7,31 @@ import Observation
 @Observable
 public final class TransactionEditorModel: Submitting {
     public private(set) var accounts: [Account] = []
-    public var isShared: Bool
+
+    /// 改成私帳時,已選的家庭公用帳戶會被清空並寫提示(`JointAccountGuard`);成對系統紀錄不受影響。
+    public var isShared: Bool {
+        didSet {
+            guard isShared != oldValue else { return }
+            enforceJointAccountGuard()
+        }
+    }
+
+    /// 目前歸屬可以選的帳戶:家庭公帳是完整清單,個人私帳不列家庭公用帳戶。
+    public var selectableAccounts: [Account] { JointAccountGuard.selectable(accounts, isShared: isShared) }
+
+    /// 帳戶欄位旁邊的提示:已選的公用帳戶因為改成私帳(或歷史異常的紀錄)被清空時才有;重新選了帳戶或改回公帳就消失。
+    public private(set) var accountNotice: String?
+
+    /// 私帳記在公用帳戶:帳戶清空、寫提示。成對系統紀錄鎖定帳戶,不處理(後端的成對編輯在防線之前就處理完了)。
+    private func enforceJointAccountGuard() {
+        guard !isStructureLocked else { return }
+        if isShared {
+            accountNotice = nil
+        } else if JointAccountGuard.isBlockedForPersonal(accountID, among: accounts) {
+            accountID = nil
+            accountNotice = JointAccountGuard.notice
+        }
+    }
 
     /// 切換收支時重設分類，跟記一筆一樣。
     public var type: TransactionType {
@@ -25,6 +49,7 @@ public final class TransactionEditorModel: Submitting {
         didSet {
             // 切到非信用卡的帳戶:「列入下期帳單」收起並重設(上游 ADR 0020)。
             if !isCreditCardSelected { defersToNextStatement = false }
+            if accountID != nil { accountNotice = nil }
         }
     }
 
@@ -138,6 +163,8 @@ public final class TransactionEditorModel: Submitting {
         } catch {
             errorMessage = error.localizedDescription
         }
+        // 歷史上已經存在的「私帳記在公用帳戶」:不自動改寫,打開時視為未選、要使用者改選個人帳戶或改成公帳(上游 CONTEXT)。
+        enforceJointAccountGuard()
     }
 
     /// 儲存;成功時回傳 `true`(sheet 關閉)並遞增資料版本。
