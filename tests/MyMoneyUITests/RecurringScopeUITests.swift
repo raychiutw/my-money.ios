@@ -125,14 +125,25 @@ final class RecurringScopeUITests: XCTestCase {
         XCTAssertGreaterThan(try PixelAnalysis.statistics(of: personal.screenshot().image).ci, 30, "選取那列的勾勾不是粉紅")
         XCTAssertEqual(try PixelAnalysis.statistics(of: household.screenshot().image).ci, 0, "沒選的那列也有粉紅")
 
+        // 個人私帳不列公用帳戶(上游 `308ad99`,#388):要先選家庭公帳,清單才有家庭共同基金。
+        household.tap()
         let account = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "關聯帳戶")).firstMatch
         for _ in 0..<6 where !(account.exists && account.isHittable) { app.swipeUp() }
         account.tap()
         let joint = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "小美的共同基金")).firstMatch
-        XCTAssertTrue(joint.waitForExistence(timeout: 3), "帳戶清單沒有家庭共同基金")
+        XCTAssertTrue(joint.waitForExistence(timeout: 3), "家庭公帳的帳戶清單沒有家庭共同基金")
         joint.tap()
         for _ in 0..<6 where !household.isHittable { app.swipeUp() }
         XCTAssertTrue(household.isSelected, "選了家庭公帳的帳戶，歸屬沒有自動帶成家庭公帳")
+
+        // 再選個人帳戶:歸屬依帳戶帶成個人私帳。
+        for _ in 0..<6 where !(account.exists && account.isHittable) { app.swipeUp() }
+        account.tap()
+        let savings = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "iOS 測試存款")).firstMatch
+        XCTAssertTrue(savings.waitForExistence(timeout: 3), "帳戶清單沒有個人帳戶")
+        savings.tap()
+        for _ in 0..<6 where !personal.isHittable { app.swipeUp() }
+        XCTAssertTrue(personal.isSelected, "選了個人帳戶，歸屬沒有自動帶成個人私帳")
 
         // 手動改回個人私帳;再選個人帳戶，會依帳戶重新帶入。
         personal.tap()
@@ -162,5 +173,45 @@ final class RecurringScopeUITests: XCTestCase {
     @MainActor
     private func element(in app: XCUIApplication, labelContaining text: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    /// 家庭公用帳戶禁止記私帳(上游 `308ad99`,#388):已選「小美的共同基金」(歸屬自動是家庭公帳)再改成個人私帳,
+    /// 關聯帳戶回到「無特定帳戶」並提示;私帳的關聯帳戶清單不列公用帳戶;重新選個人帳戶提示消失。
+    @MainActor
+    func testPersonalRecurringCannotUseAJointAccount() throws {
+        let app = openRecurring(memberRole: false)
+        app.buttons["recurring.add"].tap()
+        XCTAssertTrue(app.textFields["recurringEditor.name"].waitForExistence(timeout: 3), "沒有打開編輯器")
+
+        // 新增預設是個人私帳(全部視角):先改成家庭公帳,關聯帳戶清單才有公用帳戶。
+        let household = app.buttons["家庭公帳"]
+        XCTAssertTrue(ScrollSupport.revealFully(household, in: app, inSheet: true), "找不到歸屬")
+        household.tap()
+        let account = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "關聯帳戶")).firstMatch
+        XCTAssertTrue(ScrollSupport.revealFully(account, in: app, inSheet: true), "找不到關聯帳戶")
+        account.tap()
+        let joint = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "小美的共同基金")).firstMatch
+        XCTAssertTrue(joint.waitForExistence(timeout: 3), "家庭公帳的關聯帳戶清單沒有公用帳戶")
+        joint.tap()
+
+        let personal = app.buttons["個人私帳"]
+        XCTAssertTrue(ScrollSupport.revealFully(personal, in: app, inSheet: true), "找不到歸屬")
+        XCTAssertTrue(household.isSelected, "選了公用帳戶歸屬沒有自動帶成家庭公帳")
+        personal.tap()
+
+        let notice = app.staticTexts["recurringEditor.accountNotice"]
+        XCTAssertTrue(ScrollSupport.revealFully(notice, in: app, inSheet: true), "改成私帳之後沒有提示")
+        XCTAssertEqual(notice.label, "家庭公用帳戶不能記個人私帳，請改選個人帳戶或改記家庭公帳")
+        XCTAssertFalse(account.label.contains("小美的共同基金"), "公用帳戶沒有被清空:\(account.label)")
+
+        account.tap()
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "iOS 測試存款")).firstMatch.waitForExistence(timeout: 3),
+            "私帳的關聯帳戶清單沒有個人帳戶"
+        )
+        XCTAssertFalse(
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "小美的共同基金")).firstMatch.exists,
+            "私帳的關聯帳戶清單還列出公用帳戶"
+        )
     }
 }

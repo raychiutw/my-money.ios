@@ -27,12 +27,37 @@ public final class RecurringEditorModel: Submitting {
     /// 選「無特定帳戶」不動歸屬;之後仍可手動改(上游 ADR 0016，跟 web 的 onChange 一致)。
     public var accountID: AccountID? {
         didSet {
-            guard let accountID, let account = accounts.first(where: { $0.id == accountID }) else { return }
+            guard let accountID else { return }
+            accountNotice = nil
+            guard let account = accounts.first(where: { $0.id == accountID }) else { return }
             isShared = account.isJointFund
         }
     }
     /// 歸屬:家庭公帳是 `true`。新增時預設隨視角(`sharedByDefault`)，編輯時是項目目前的歸屬。
-    public var isShared: Bool
+    /// 改成私帳時,已選的家庭公用帳戶會被清空(回到「無特定帳戶」)並寫提示(`JointAccountGuard`,上游 `308ad99`)。
+    public var isShared: Bool {
+        didSet {
+            guard isShared != oldValue else { return }
+            enforceJointAccountGuard()
+        }
+    }
+
+    /// 目前歸屬可以選的關聯帳戶:家庭公帳是完整清單,個人私帳不列家庭公用帳戶。
+    public var selectableAccounts: [Account] { JointAccountGuard.selectable(accounts, isShared: isShared) }
+
+    /// 關聯帳戶旁邊的提示:已選的公用帳戶因為改成私帳(或歷史異常的項目)被清空時才有;重新選了帳戶或改回公帳就消失。
+    public private(set) var accountNotice: String?
+
+    /// 私帳記在公用帳戶:帳戶清空、寫提示。關聯帳戶是選填(上游 ADR 0011),清空後可以直接儲存成「無特定帳戶」,
+    /// 所以不像記帳那樣強制改選。
+    private func enforceJointAccountGuard() {
+        if isShared {
+            accountNotice = nil
+        } else if JointAccountGuard.isBlockedForPersonal(accountID, among: accounts) {
+            accountID = nil
+            accountNotice = JointAccountGuard.notice
+        }
+    }
 
     public package(set) var errorMessage: String?
     public package(set) var isSaving = false
@@ -126,10 +151,12 @@ public final class RecurringEditorModel: Submitting {
             // 載入失敗:還沒有可選的帳戶,下次重試成功時再帶入記憶(不能先標成已帶入)。
             return
         }
+        // 歷史上已經存在的「私帳記在公用帳戶」:不自動改寫,打開時清空並提示(上游 CONTEXT)。
+        enforceJointAccountGuard()
         // 新增時帶入上次主動選的關聯帳戶(只帶一次,使用者在這之前選了或之後改回「無特定帳戶」都不再補)。
         guard !didRecall else { return }
         didRecall = true
-        if accountID == nil { accountID = accountMemory?.recall(among: accounts) }
+        if accountID == nil { accountID = accountMemory?.recall(among: selectableAccounts) }
     }
 
     /// 儲存;成功時回傳 `true`(sheet 關閉)並遞增資料版本。

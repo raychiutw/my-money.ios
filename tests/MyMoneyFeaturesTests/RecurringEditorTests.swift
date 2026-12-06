@@ -1,3 +1,4 @@
+import Foundation
 import MyMoneyDomain
 import MyMoneyFeatures
 import MyMoneyTestSupport
@@ -317,5 +318,138 @@ struct RecurringEditorTests {
 
         #expect(await editor.save() == false)
         #expect(editor.errorMessage == "權限不足：個人私帳週期項目僅限建立者本人修改")
+    }
+
+    // MARK: 家庭公用帳戶禁止記私帳(上游 308ad99、#260、#261,#388)
+
+    private let jointFund = Account.bank(SampleAccounts.meiJointFund)
+    private var withJoint: [Account] { SampleAccounts.all + [jointFund] }
+
+    private func adding(accounts: [Account], sharedByDefault: Bool = false) async -> RecurringEditorModel {
+        let editor = RecurringEditorModel(
+            adding: (), sharedByDefault: sharedByDefault, repository: repository,
+            accounts: InMemoryAccountRepository(accounts: accounts, summary: .zero), dataVersion: dataVersion
+        )
+        await editor.prepare()
+        return editor
+    }
+
+    private func item(on account: Account, shared: Bool) -> RecurringItem {
+        RecurringItem(
+            id: RecurringItemID("joint-rent"), name: "歷史房租", type: .expense, amount: Money(12000), cycle: .monthly,
+            dayOfCycle: 5, accountID: account.id, accountName: account.name, isShared: shared
+        )
+    }
+
+    private func editing(_ item: RecurringItem, accounts: [Account]) async -> RecurringEditorModel {
+        let editor = RecurringEditorModel(
+            editing: item, repository: repository, accounts: InMemoryAccountRepository(accounts: accounts, summary: .zero),
+            dataVersion: dataVersion
+        )
+        await editor.prepare()
+        return editor
+    }
+
+    @Test("歸屬選家庭公帳:關聯帳戶清單是完整的;選個人私帳:公用帳戶不列")
+    func personalHidesJointAccounts() async {
+        let editor = await adding(accounts: withJoint, sharedByDefault: true)
+        #expect(editor.selectableAccounts.map(\.id) == withJoint.map(\.id))
+
+        editor.isShared = false
+        #expect(!editor.selectableAccounts.map(\.id).contains(jointFund.id))
+        #expect(editor.selectableAccounts.map(\.id) == SampleAccounts.all.map(\.id))
+    }
+
+    @Test("已選公用帳戶再切到私帳:帳戶清空(回到「無特定帳戶」)並提示;重新選個人帳戶或改回公帳,提示消失")
+    func switchingToPersonalClearsAJointAccount() async {
+        let editor = await adding(accounts: withJoint)
+        editor.accountID = jointFund.id
+        #expect(editor.isShared, "選了公用帳戶歸屬自動是家庭公帳(既有行為,上游 ADR 0016)")
+
+        editor.isShared = false
+
+        #expect(editor.accountID == nil)
+        #expect(editor.accountNotice == "家庭公用帳戶不能記個人私帳，請改選個人帳戶或改記家庭公帳")
+
+        editor.accountID = SampleAccounts.savings.id
+        #expect(editor.accountNotice == nil)
+
+        editor.isShared = true
+        editor.accountID = nil
+        #expect(editor.accountNotice == nil)
+    }
+
+    @Test("選公用帳戶自動帶成家庭公帳、選個人帳戶自動帶成個人私帳的既有行為不變,而且不會誤清空或誤提示")
+    func ownershipFollowingTheAccountIsUnchanged() async {
+        let editor = await adding(accounts: withJoint)
+
+        editor.accountID = SampleAccounts.savings.id
+        #expect(!editor.isShared)
+        #expect(editor.accountNotice == nil)
+
+        editor.accountID = jointFund.id
+        #expect(editor.isShared)
+        #expect(editor.accountID == jointFund.id)
+        #expect(editor.accountNotice == nil)
+    }
+
+    @Test("歷史異常:私帳記在公用帳戶的週期收支,打開時帳戶清空並提示,不自動遷移改寫")
+    func historicalAnomalyIsClearedWithANotice() async {
+        let editor = await editing(item(on: jointFund, shared: false), accounts: withJoint)
+
+        #expect(editor.accountID == nil)
+        #expect(editor.accountNotice != nil)
+        #expect(!editor.isShared, "歸屬維持原本的私帳,不替他改成公帳")
+    }
+
+    @Test("歷史異常的兩種修正:改選個人帳戶;或改成家庭公帳(公用帳戶可選)。關聯帳戶是選填,清空後儲存成「無特定帳戶」也合法")
+    func historicalAnomalyCanBeFixed() async {
+        let personal = await editing(item(on: jointFund, shared: false), accounts: withJoint)
+        personal.accountID = SampleAccounts.savings.id
+        #expect(await personal.save())
+
+        let shared = await editing(item(on: jointFund, shared: false), accounts: withJoint)
+        shared.isShared = true
+        shared.accountID = jointFund.id
+        #expect(shared.accountNotice == nil)
+        #expect(await shared.save())
+
+        let noAccount = await editing(item(on: jointFund, shared: false), accounts: withJoint)
+        #expect(await noAccount.save(), "週期收支的關聯帳戶是選填(上游 ADR 0011);和記帳不同,清空後可以存成「無特定帳戶」")
+    }
+
+    @Test("沒有異常的不受影響:公帳記在公用帳戶、私帳記在個人帳戶,帳戶原樣、沒有提示")
+    func normalItemsAreUntouched() async {
+        let sharedOnJoint = await editing(item(on: jointFund, shared: true), accounts: withJoint)
+        #expect(sharedOnJoint.accountID == jointFund.id)
+        #expect(sharedOnJoint.accountNotice == nil)
+
+        let personalOnPersonal = await editing(item(on: .bank(SampleAccounts.savings), shared: false), accounts: withJoint)
+        #expect(personalOnPersonal.accountID == SampleAccounts.savings.id)
+        #expect(personalOnPersonal.accountNotice == nil)
+    }
+
+    @Test("記住的關聯帳戶是公用帳戶、新增時歸屬是私帳:不帶入")
+    func recalledJointAccountIsNotUsedForPersonal() async {
+        let suite = "RecurringJointMemory-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let memory = AccountMemory(defaults: defaults, userID: UserID("me"), purpose: .recurring)
+        memory.remember(jointFund.id)
+
+        let personal = RecurringEditorModel(
+            adding: (), sharedByDefault: false, repository: repository,
+            accounts: InMemoryAccountRepository(accounts: withJoint, summary: .zero), dataVersion: dataVersion, accountMemory: memory
+        )
+        await personal.prepare()
+        #expect(personal.accountID == nil, "私帳不帶入公用帳戶")
+        #expect(personal.accountNotice == nil, "沒有清空什麼,不用提示")
+
+        let shared = RecurringEditorModel(
+            adding: (), sharedByDefault: true, repository: repository,
+            accounts: InMemoryAccountRepository(accounts: withJoint, summary: .zero), dataVersion: dataVersion, accountMemory: memory
+        )
+        await shared.prepare()
+        #expect(shared.accountID == jointFund.id)
     }
 }

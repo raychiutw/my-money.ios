@@ -234,6 +234,19 @@ struct RecurringTranslationTests {
         }
     }
 
+    @Test("家庭公用帳戶設私帳週期項目:後端回 400,訊息原樣傳出;送的 is_shared 是整數 0(上游 308ad99,2026-12-06 從 prod 錄的)")
+    func createPersonalOnJointFundPassesMessage() async throws {
+        try stub.reply(status: 400, fixture: "recurring-create-personal-on-joint-fund.json")
+
+        await #expect(throws: RepositoryError.rejected("家庭公用帳戶禁止設定為私帳週期項目，請改選個人私帳帳戶或切換為公帳")) {
+            try await repository.create(RecurringDraft(
+                name: "iOS 防線測試", type: .expense, amount: Money(10), cycle: .monthly, dayOfCycle: 5,
+                accountID: AccountID("c70d655c-0238-4bd7-ba83-92e165437e87"), isShared: false
+            ))
+        }
+        #expect(try body(stub.requests.last)["is_shared"] as? Int == 0)
+    }
+
     @Test("匯出週期收支 CSV:GET /export/recurring,原樣回傳")
     func exportCSV() async throws {
         try stub.reply(status: 200, fixture: "export-recurring.csv")
