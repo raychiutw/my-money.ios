@@ -54,7 +54,8 @@ final class EntryCardUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(longest.frame.minY, amount.frame.maxY - 1, "\(name):餘額應該在金額正下方:金額 \(amount.frame)、餘額 \(longest.frame)")
             XCTAssertEqual(longest.frame.maxX, amount.frame.maxX, accuracy: 1, "\(name):餘額右緣要跟金額一致:金額 \(amount.frame)、餘額 \(longest.frame)")
             XCTAssertLessThanOrEqual(longest.frame.maxX, window.maxX, "\(name):餘額超出螢幕:\(longest.frame)")
-            XCTAssertFalse(longest.label.contains("…"), "\(name):餘額被截斷:\(longest.label)")
+            // 朗讀用的 label 永遠是完整文字,量不出截斷;改量版面:這一行(fixedSize、單行)左右緣都在螢幕內才算完整顯示。
+            XCTAssertGreaterThanOrEqual(longest.frame.minX, window.minX, "\(name):餘額被切到左邊:\(longest.frame)")
         }
     }
 

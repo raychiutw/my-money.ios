@@ -109,10 +109,7 @@ struct TransactionFormView<Model: TransactionForm>: View {
                         )
                         // 家庭公用帳戶不能記私帳:已選的公用帳戶因為改成私帳被清空時,說明為什麼(上游 `308ad99`)。
                         if let notice = model.accountNotice {
-                            Text(notice)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .accessibilityIdentifier("form.accountNotice")
+                            JointAccountNoticeRow(notice: notice, identifier: "form.accountNotice")
                         }
                     }
                     DayPickerRow(title: "日期", day: $model.date)
@@ -241,11 +238,6 @@ struct TransactionFormView<Model: TransactionForm>: View {
             .onChange(of: model.errorMessage) { _, message in
                 if let message {
                     AccessibilityNotification.Announcement(message).post()
-                }
-            }
-            .onChange(of: model.accountNotice) { _, notice in
-                if let notice {
-                    AccessibilityNotification.Announcement(notice).post()
                 }
             }
         }

@@ -124,4 +124,7 @@ public struct AmountPresentation: Hashable, Sendable {
 
     /// 顏色;一般色是 `nil`(沿用主要文字色)。
     var color: Color? { tone.color }
+
+    /// 這個金額當作「完成後餘額」那一行的字:「餘額 $94,300」。明細卡的畫面與單元測試都用這個,字樣只有一處。
+    public var balanceLine: String { "餘額 \(text)" }
 }

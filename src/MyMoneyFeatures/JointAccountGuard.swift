@@ -1,4 +1,5 @@
 import MyMoneyDomain
+import SwiftUI
 
 /// 家庭公用帳戶禁止記錄個人私帳(上游 `308ad99`、#260、#261):共同基金、預留金子帳戶、公用現金錢包與家庭信用卡
 /// 的餘額與待繳由全體成員共擔,記成私帳會讓其他成員看不到、卻實質扣掉公款。
@@ -21,5 +22,20 @@ enum JointAccountGuard {
     static func isBlockedForPersonal(_ id: AccountID?, among accounts: [Account]) -> Bool {
         guard let id else { return false }
         return accounts.first { $0.id == id }?.isJointFund == true
+    }
+}
+
+/// 帳戶欄位旁邊的提示列:已選的公用帳戶因為改成私帳被清空時才出現,出現的當下用 VoiceOver 念出來。
+/// 記帳、編輯收支明細與週期收支表單共用。
+struct JointAccountNoticeRow: View {
+    let notice: String
+    let identifier: String
+
+    var body: some View {
+        Text(notice)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier(identifier)
+            .onAppear { AccessibilityNotification.Announcement(notice).post() }
     }
 }

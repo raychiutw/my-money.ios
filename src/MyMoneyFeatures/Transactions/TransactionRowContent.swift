@@ -29,7 +29,7 @@ public struct TransactionRowContent: Equatable, Sendable {
     /// 後端沒給(信用卡、他人的私人帳戶、舊後端)是 `nil`,整行不出現。
     public let balance: AmountPresentation?
     /// 金額底下那一行的字:「餘額 $94,300」;沒有餘額是 `nil`。
-    public var balanceText: String? { balance.map { "餘額 \($0.text)" } }
+    public var balanceText: String? { balance?.balanceLine }
     public let symbolName: String
     /// 只有不是自己記的才有(#72);VoiceOver 才念誰記的。用 ID 判斷，家人可能同名。
     public let spokenRecorder: String?

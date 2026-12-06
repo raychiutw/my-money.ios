@@ -36,6 +36,22 @@ struct TransactionsTranslationTests {
         #expect(wallet.balanceAfter == Money(1750))
     }
 
+    @Test("依帳戶篩選又分頁:餘額仍是帳戶完整時間軸上的值,和沒篩選時同一筆的餘額一致(後端的保證,iOS 原樣顯示)")
+    func balanceAfterIsNotDistortedByFilteringAndPaging() async throws {
+        let all = try await running("transactions-running-balance.json")
+        try stub.reply(status: 200, fixture: "transactions-running-balance-filtered.json")
+
+        let filtered = try await repository.transactions(
+            from: nil, to: nil, scope: .all, accountID: AccountID("f4d3074a-4df6-4c98-bd90-bc6f2af91a37"), limit: 3, offset: 0
+        )
+
+        #expect(filtered.count == 3)
+        #expect(filtered.map(\.balanceAfter) == [Money(94300), Money(93700), Money(93200)])
+        for row in filtered {
+            #expect(row.balanceAfter == all.first { $0.id == row.id }?.balanceAfter, "\(row.id) 篩選前後的餘額不一樣")
+        }
+    }
+
     @Test("舊後端沒有這個欄位:整份照常讀,每一列都沒有完成後餘額")
     func balanceAfterMissingOnOldBackend() async throws {
         let list = try await running("transactions-list.json")

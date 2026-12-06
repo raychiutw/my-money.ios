@@ -56,6 +56,32 @@ struct RecurringPresetTests {
         #expect(entry.date == today)
     }
 
+    @Test("歷史異常的項目(私帳記在公用帳戶,上游 308ad99 之前建立的)也只帶入金額與備註:不帶帳戶、不動歸屬,不會一鍵記錯(#388)")
+    func anomalousPresetDoesNotBringTheJointAccount() async {
+        let joint = Account.bank(SampleAccounts.meiJointFund)
+        let anomaly = RecurringItem(
+            id: RecurringItemID("anomaly"), name: "共同基金扣的私帳", type: .expense, amount: Money(900), cycle: .monthly,
+            dayOfCycle: 3, accountID: joint.id, accountName: joint.name, isShared: false
+        )
+        let entry = QuickEntryModel(
+            transactions: transactions,
+            accounts: InMemoryAccountRepository(accounts: SampleAccounts.all + [joint], summary: .zero),
+            recurring: InMemoryRecurringRepository(items: [anomaly]), dataVersion: DataVersion(), today: { today }
+        )
+        entry.startNewEntry()
+        await entry.prepare()
+        await entry.loadRecurringPresets()
+        entry.isShared = false
+
+        entry.selectedPresetID = anomaly.id
+
+        #expect(entry.amountText == "900")
+        #expect(entry.note == "共同基金扣的私帳")
+        #expect(entry.accountID == nil, "不帶入公用帳戶")
+        #expect(entry.accountNotice == nil, "沒有清空什麼,不用提示")
+        #expect(!entry.selectableAccounts.map(\.id).contains(joint.id), "私帳的清單照舊不列公用帳戶")
+    }
+
     @Test("手動選過分類，帶入週期項目不覆蓋分類")
     func manualCategoryNotOverridden() async {
         let entry = await model()

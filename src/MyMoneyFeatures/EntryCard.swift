@@ -104,7 +104,7 @@ struct EntryCard: View {
 
     /// 完成後餘額:跟金額一樣單行不折(DESIGN.md「列與欄位」),AX5 整行在金額下面。
     private func balanceText(_ balance: AmountPresentation) -> some View {
-        Text("餘額 \(balance.text)")
+        Text(balance.balanceLine)
             .font(.caption)
             .foregroundStyle(balance.color ?? Color.secondary)
             .monospacedDigit()
