@@ -36,7 +36,8 @@ struct EntryCard: View {
                 if !chips.isEmpty { chipRow }
                 amountColumn.frame(maxWidth: .infinity, alignment: .trailing)
             } else {
-                HStack(alignment: .center, spacing: 12) {
+                // 有完成後餘額時金額欄是兩行:頂端對齊,金額才跟膠囊同一排、餘額掛在金額下面;沒有餘額維持垂直置中。
+                HStack(alignment: balance == nil ? .center : .top, spacing: 12) {
                     chipRow
                     Spacer(minLength: 8)
                     amountColumn
