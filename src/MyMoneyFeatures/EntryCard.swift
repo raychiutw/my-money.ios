@@ -18,6 +18,8 @@ struct EntryCard: View {
     let title: String
     var chips: [CardChip] = []
     let amount: AmountPresentation
+    /// 金額正下方的完成後餘額(上游 `31fb37f`):淡色小字「餘額 $X」,負數紅色;`nil` 整行不出現。
+    var balance: AmountPresentation?
     var note: String?
     /// 第一排右邊留給 ⋯ 的位置(沒有 ⋯ 的列不留)。
     var reservesMenuSpace = true
@@ -32,12 +34,12 @@ struct EntryCard: View {
             header
             if isLarge {
                 if !chips.isEmpty { chipRow }
-                amountText.frame(maxWidth: .infinity, alignment: .trailing)
+                amountColumn.frame(maxWidth: .infinity, alignment: .trailing)
             } else {
                 HStack(alignment: .center, spacing: 12) {
                     chipRow
                     Spacer(minLength: 8)
-                    amountText
+                    amountColumn
                 }
             }
             if let note, !note.isEmpty {
@@ -88,6 +90,27 @@ struct EntryCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("row.chips")
+    }
+
+    /// 金額,有完成後餘額就在正下方放一行小字,右緣對齊。
+    private var amountColumn: some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            amountText
+            if let balance {
+                balanceText(balance)
+            }
+        }
+    }
+
+    /// 完成後餘額:跟金額一樣單行不折(DESIGN.md「列與欄位」),AX5 整行在金額下面。
+    private func balanceText(_ balance: AmountPresentation) -> some View {
+        Text("餘額 \(balance.text)")
+            .font(.caption)
+            .foregroundStyle(balance.color ?? Color.secondary)
+            .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityIdentifier("row.balance")
     }
 
     /// 金額一律單行，不能被拆成多行(DESIGN.md「列與欄位」)。

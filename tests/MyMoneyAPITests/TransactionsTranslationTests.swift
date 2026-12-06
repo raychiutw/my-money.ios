@@ -15,6 +15,48 @@ struct TransactionsTranslationTests {
     private let september1 = CalendarDay(year: 2026, month: 9, day: 1)
     private let september30 = CalendarDay(year: 2026, month: 9, day: 30)
 
+    // MARK: 完成後餘額(上游 `31fb37f`、#262、#263,2026-12-06 從 prod 錄的)
+
+    private func running(_ fixture: String) async throws -> [Transaction] {
+        try stub.reply(status: 200, fixture: fixture)
+        return try await repository.transactions(from: nil, to: nil, scope: .all, accountID: nil, limit: 20, offset: 0)
+    }
+
+    @Test("銀行存款與現金錢包的列有完成後餘額;信用卡的列後端回 null,所以沒有")
+    func balanceAfterOfBankAndCash() async throws {
+        let list = try await running("transactions-running-balance.json")
+
+        let card = try #require(list.first { $0.note == "iOS 暫存餘額" })
+        #expect(card.balanceAfter == nil, "信用卡不顯示存款式餘額")
+        let jointFund = try #require(list.first { $0.accountName == "iOS 家庭共同基金" })
+        #expect(jointFund.balanceAfter == Money(6900))
+        let savings = try #require(list.first { $0.accountName == "iOS 測試存款" })
+        #expect(savings.balanceAfter == Money(94300))
+        let wallet = try #require(list.first { $0.accountName == "iOS 測試皮夾" })
+        #expect(wallet.balanceAfter == Money(1750))
+    }
+
+    @Test("舊後端沒有這個欄位:整份照常讀,每一列都沒有完成後餘額")
+    func balanceAfterMissingOnOldBackend() async throws {
+        let list = try await running("transactions-list.json")
+
+        #expect(!list.isEmpty)
+        #expect(list.allSatisfy { $0.balanceAfter == nil })
+    }
+
+    @Test("欄位不是數字:只是這一列沒有完成後餘額,不讓整份讀不出來")
+    func balanceAfterNotANumber() async throws {
+        var text = try #require(String(data: Fixture.data("transactions-running-balance.json"), encoding: .utf8))
+        let range = try #require(text.range(of: "\"account_balance_after\":6900"))
+        text.replaceSubrange(range, with: "\"account_balance_after\":\"六千九\"")
+        stub.reply(status: 200, json: Data(text.utf8))
+
+        let list = try await repository.transactions(from: nil, to: nil, scope: .all, accountID: nil, limit: 20, offset: 0)
+
+        #expect(list.first { $0.accountName == "iOS 家庭共同基金" }?.balanceAfter == nil)
+        #expect(list.first { $0.accountName == "iOS 測試存款" }?.balanceAfter == Money(94300), "別的列不受影響")
+    }
+
     // MARK: 後端篩選與分頁(上游 `b06d17c`、ADR 0035、#184,#317)
 
     private func queryItems(of request: URLRequest?) throws -> [String: String] {

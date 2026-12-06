@@ -33,6 +33,31 @@ final class EntryCardUITests: XCTestCase {
         XCTAssertEqual(menuEdge, maxAmount, accuracy: 1, "⋯ 與金額要同一個右緣:⋯ \(Set(menuEdges.map { Int($0) }).sorted())、金額 \(maxAmount)")
     }
 
+    /// 完成後餘額(#386,上游 `31fb37f`):一行小字在金額正下方、右緣跟金額一致;最長的七位數負數在任何字級都完整顯示、不被截成「…」。
+    @MainActor
+    func testBalanceSitsRightBelowTheAmountAtEveryTextSize() throws {
+        for (size, name) in [(nil, "預設字級"), ("UICTContentSizeCategoryXXL", "XXL"), ("UICTContentSizeCategoryAccessibilityXXXL", "AX5")] as [(String?, String)] {
+            let app = XCUIApplication.launchUITesting(
+                flags: ["-uiTestingLongRows", "-uiTestingRowParts"], contentSize: size, signedIn: true
+            )
+            app.tabBars.buttons["記帳"].tap()
+            let window = app.windows.firstMatch.frame
+
+            // 最長的一列:七位數的負數餘額。捲到整個露出再量。
+            let longest = app.descendants(matching: .any).matching(
+                NSPredicate(format: "identifier == %@ AND label == %@", "row.balance", "餘額 −$1,234,567")
+            ).firstMatch
+            XCTAssertTrue(ScrollSupport.revealFully(longest, in: app), "\(name):找不到最長的七位數負數餘額(−$1,234,567)")
+            let amounts = app.descendants(matching: .any).matching(identifier: "row.amount").allElementsBoundByIndex
+                .filter { $0.exists && $0.frame.minY <= longest.frame.minY }
+            let amount = try XCTUnwrap(amounts.max(by: { $0.frame.minY < $1.frame.minY }), "\(name):沒有這一列的金額")
+            XCTAssertGreaterThanOrEqual(longest.frame.minY, amount.frame.maxY - 1, "\(name):餘額應該在金額正下方:金額 \(amount.frame)、餘額 \(longest.frame)")
+            XCTAssertEqual(longest.frame.maxX, amount.frame.maxX, accuracy: 1, "\(name):餘額右緣要跟金額一致:金額 \(amount.frame)、餘額 \(longest.frame)")
+            XCTAssertLessThanOrEqual(longest.frame.maxX, window.maxX, "\(name):餘額超出螢幕:\(longest.frame)")
+            XCTAssertFalse(longest.label.contains("…"), "\(name):餘額被截斷:\(longest.label)")
+        }
+    }
+
     /// 三排由上而下:標題、膠囊、備註,各占一排、不重疊;膠囊整排在標題下面。
     @MainActor
     func testThreeRowsGoTopToBottom() throws {

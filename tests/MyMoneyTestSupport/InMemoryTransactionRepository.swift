@@ -248,10 +248,11 @@ public enum SampleTransactions {
             : []
         let longRows: [Transaction] = includeLongRows ? Self.longRows(today) : []
         return longRows + family + cardBilling + [
-            transaction("sample-income", .income, .salary, 45000, "", first, shared: true, account: SampleAccounts.savings),
+            transaction("sample-income", .income, .salary, 45000, "", first, shared: true, account: SampleAccounts.savings, balanceAfter: 55120),
             transaction("sample-repayment", .expense, .creditCardRepayment, 5000, "繳納【iOS 測試信用卡】卡費", tenth,
-                        shared: true, account: SampleAccounts.savings),
-            transaction("sample-lunch", .expense, .dining, 120, "午餐", today, shared: true, account: SampleAccounts.savings),
+                        shared: true, account: SampleAccounts.savings, balanceAfter: 50120),
+            // 存款目前的餘額就是最新一筆完成後的餘額;往前每一筆加回後面那筆的淨變動(後端反推的規則)。
+            transaction("sample-lunch", .expense, .dining, 120, "午餐", today, shared: true, account: SampleAccounts.savings, balanceAfter: 50000),
             transaction("sample-headphones", .expense, TransactionCategory("購物"), 880, "耳機", today, shared: false,
                         accountName: SampleAccounts.card.name, accountID: SampleAccounts.card.id),
         ]
@@ -260,12 +261,13 @@ public enum SampleTransactions {
     private static func longRows(_ day: CalendarDay) -> [Transaction] {
         func row(
             _ id: String, _ note: String, _ category: TransactionCategory, _ amount: Int, account: String,
-            payment: HouseholdPayment, recorder: String?, billing: BillingStatus = .unbilled, hour: Int
+            payment: HouseholdPayment, recorder: String?, billing: BillingStatus = .unbilled, hour: Int, balanceAfter: Int? = nil
         ) -> Transaction {
             Transaction(
                 id: TransactionID(id), accountID: SampleAccounts.savings.id, accountName: account, type: .expense, category: category,
                 amount: Money(Decimal(amount)), note: note, date: day, isShared: true, recorderName: recorder, recorderID: nil,
-                billing: billing, recordedAt: clock(day, hour, 5), householdPayment: payment
+                billing: billing, recordedAt: clock(day, hour, 5), householdPayment: payment,
+                balanceAfter: balanceAfter.map { Money(Decimal($0)) }
             )
         }
         return [
@@ -274,7 +276,9 @@ public enum SampleTransactions {
                 "long-card", "午餐-八方雲集", .dining, 1320, account: "玉山信用卡 (玉山 U Bear 數位生活聯名卡)",
                 payment: .advancePending, recorder: "洋蔥爸爸的備用帳號", billing: .deferred, hour: 17
             ),
-            row("long-reimbursed", "晚餐", .dining, 211, account: "玉山 U Bear", payment: .advanceReimbursed, recorder: "Ray", hour: 16),
+            // 最長的餘額:七位數的負數(透支),驗證餘額行在任何字級都不會被截斷(#386)。
+            row("long-reimbursed", "晚餐", .dining, 211, account: "玉山 U Bear", payment: .advanceReimbursed, recorder: "Ray", hour: 16,
+                balanceAfter: -1_234_567),
             row(
                 "long-system", "家庭共同基金撥款報銷 洋蔥代墊公帳 (撥款至 洋蔥街口帳戶)", .advanceReimbursement, 5440,
                 account: "洋蔥玉山-共同基金", payment: .jointFund, recorder: nil, hour: 15
@@ -318,9 +322,10 @@ public enum SampleTransactions {
         _ note: String,
         _ date: CalendarDay,
         shared: Bool,
-        account: BankAccount
+        account: BankAccount,
+        balanceAfter: Int? = nil
     ) -> Transaction {
-        transaction(id, type, category, amount, note, date, shared: shared, accountName: account.name, accountID: account.id)
+        transaction(id, type, category, amount, note, date, shared: shared, accountName: account.name, accountID: account.id, balanceAfter: balanceAfter)
     }
 
     private static func transaction(
@@ -332,7 +337,8 @@ public enum SampleTransactions {
         _ date: CalendarDay,
         shared: Bool,
         accountName: String,
-        accountID: AccountID
+        accountID: AccountID,
+        balanceAfter: Int? = nil
     ) -> Transaction {
         Transaction(
             id: TransactionID(id),
@@ -346,7 +352,8 @@ public enum SampleTransactions {
             isShared: shared,
             recorderName: InMemoryAuthRepository.Member.sample.user.name,
             recorderID: InMemoryAuthRepository.Member.sample.user.id,
-            recordedAt: clock(date, 12, 30)
+            recordedAt: clock(date, 12, 30),
+            balanceAfter: balanceAfter.map { Money(Decimal($0)) }
         )
     }
 }

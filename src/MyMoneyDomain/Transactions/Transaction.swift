@@ -132,6 +132,10 @@ public struct Transaction: Hashable, Sendable, Identifiable {
     /// 家庭公帳的支付來源與報銷狀態(上游 `d0424df`);私帳或後端沒有給時是 `nil`。
     public let householdPayment: HouseholdPayment?
 
+    /// 這一筆完成後該帳戶的餘額(後端 `account_balance_after`,上游 `31fb37f`、#262):後端沿帳戶完整的時間軸反推,iOS 只顯示、不推算。
+    /// 只有銀行存款與現金錢包有;信用卡、他人的私人帳戶後端回 null,舊後端沒有這個欄位,都是 `nil`。
+    public let balanceAfter: Money?
+
     public init(
         id: TransactionID,
         accountID: AccountID,
@@ -147,8 +151,10 @@ public struct Transaction: Hashable, Sendable, Identifiable {
         billing: BillingStatus = .unbilled,
         recordedAt: Date? = nil,
         householdPayment: HouseholdPayment? = nil,
-        updatedAt: Date? = nil
+        updatedAt: Date? = nil,
+        balanceAfter: Money? = nil
     ) {
+        self.balanceAfter = balanceAfter
         self.updatedAt = updatedAt
         self.recordedAt = recordedAt
         self.householdPayment = householdPayment
