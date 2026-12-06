@@ -70,9 +70,13 @@ struct RecurringEditorView: View {
                     }
                     .navigationLinkStyle()
                     AccountPicker(
-                        title: "關聯帳戶", selection: $model.accountID, options: model.accounts.map(AccountPicker.Option.init),
+                        title: "關聯帳戶", selection: $model.accountID, options: model.selectableAccounts.map(AccountPicker.Option.init),
                         noneTitle: "無特定帳戶"
                     )
+                    // 家庭公用帳戶不能記私帳:已選的公用帳戶因為改成私帳被清空時,說明為什麼(上游 `308ad99`)。
+                    if let notice = model.accountNotice {
+                        JointAccountNoticeRow(notice: notice, identifier: "recurringEditor.accountNotice")
+                    }
                 }
 
                 // 歸屬(上游 ADR 0016):2 個選項用內嵌選擇列，點一下就選(ADR-0004、#90);選了資產帳戶會依帳戶帶入，仍可手動改。

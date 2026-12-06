@@ -10,6 +10,10 @@ public protocol TransactionForm: AnyObject, Observable {
     /// 修改時間(唯讀,#326):編輯且後端有記錄才有;其他是 `nil`(不顯示這一列)。
     var updatedAtText: String? { get }
     var accounts: [Account] { get }
+    /// 目前歸屬可以選的帳戶(家庭公用帳戶禁止記私帳,上游 `308ad99`):個人私帳不列公用帳戶。
+    var selectableAccounts: [Account] { get }
+    /// 已選的公用帳戶因為改成私帳被清空時的提示;其他時候是 `nil`。
+    var accountNotice: String? { get }
     var isShared: Bool { get set }
     var type: TransactionType { get set }
     var category: TransactionCategory { get set }
@@ -100,9 +104,13 @@ struct TransactionFormView<Model: TransactionForm>: View {
                         .accessibilityIdentifier("form.lockedAccount")
                     } else {
                         AccountPicker(
-                            title: "帳戶", selection: $model.accountID, options: model.accounts.map(AccountPicker.Option.init),
+                            title: "帳戶", selection: $model.accountID, options: model.selectableAccounts.map(AccountPicker.Option.init),
                             placeholder: "請選擇扣款／存入帳戶"
                         )
+                        // 家庭公用帳戶不能記私帳:已選的公用帳戶因為改成私帳被清空時,說明為什麼(上游 `308ad99`)。
+                        if let notice = model.accountNotice {
+                            JointAccountNoticeRow(notice: notice, identifier: "form.accountNotice")
+                        }
                     }
                     DayPickerRow(title: "日期", day: $model.date)
                     // 建立時間:唯讀的灰字,不能改(#290)。

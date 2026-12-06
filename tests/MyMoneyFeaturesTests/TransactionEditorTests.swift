@@ -11,11 +11,11 @@ struct TransactionEditorTests {
     private let repository = InMemoryTransactionRepository(transactions: [])
     private let dataVersion = DataVersion()
 
-    private func editor(for transaction: Transaction) async -> TransactionEditorModel {
+    private func editor(for transaction: Transaction, accounts: [Account]? = nil) async -> TransactionEditorModel {
         let editor = TransactionEditorModel(
             editing: transaction,
             transactions: repository,
-            accounts: InMemoryAccountRepository.sample(),
+            accounts: accounts.map { InMemoryAccountRepository(accounts: $0, summary: .zero) } ?? InMemoryAccountRepository.sample(),
             dataVersion: dataVersion
         )
         await editor.prepare()
@@ -191,6 +191,82 @@ struct TransactionEditorTests {
         #expect(await editor.save())
 
         #expect(await repository.updatedDrafts[headphones.id]?.defersToNextStatement == false)
+    }
+
+    // MARK: 家庭公用帳戶禁止記私帳(上游 308ad99、#260、#261,#387)
+
+    private let jointFund = Account.bank(SampleAccounts.meiJointFund)
+    private var withJoint: [Account] { SampleAccounts.all + [jointFund] }
+
+    private func entry(on account: Account, shared: Bool, system: Bool = false) -> Transaction {
+        Transaction(
+            id: TransactionID("t-joint"), accountID: account.id, accountName: account.name, type: .expense,
+            category: system ? .internalTransfer : .dining, amount: Money(100), note: "歷史", date: today, isShared: shared,
+            recorderName: "小明"
+        )
+    }
+
+    @Test("歷史異常:私帳記在公用帳戶的收支,打開時帳戶視為未選並提示,沒改選就不能儲存;不自動遷移改寫")
+    func historicalPersonalOnJointMustBeFixedBeforeSaving() async {
+        let editor = await editor(for: entry(on: jointFund, shared: false), accounts: withJoint)
+
+        #expect(editor.accountID == nil, "不替他選別的帳戶")
+        #expect(editor.accountNotice == "家庭公用帳戶不能記個人私帳，請改選個人帳戶或改記家庭公帳")
+        #expect(!(await editor.save()))
+        #expect(await repository.updatedDrafts.isEmpty, "沒送出任何修改")
+    }
+
+    @Test("歷史異常的修正方式一:改選個人帳戶;方式二:改成家庭公帳再選帳戶(公用帳戶可選)")
+    func historicalAnomalyCanBeFixedEitherWay() async {
+        let personal = await editor(for: entry(on: jointFund, shared: false), accounts: withJoint)
+        personal.accountID = SampleAccounts.savings.id
+        #expect(personal.accountNotice == nil)
+        #expect(await personal.save())
+        #expect(await repository.updatedDrafts[TransactionID("t-joint")]?.accountID == SampleAccounts.savings.id)
+
+        let shared = await editor(for: entry(on: jointFund, shared: false), accounts: withJoint)
+        shared.isShared = true
+        #expect(shared.accountNotice == nil)
+        #expect(shared.selectableAccounts.map(\.id).contains(jointFund.id))
+        shared.accountID = jointFund.id
+        #expect(await shared.save())
+        let draft = await repository.updatedDrafts[TransactionID("t-joint")]
+        #expect(draft?.accountID == jointFund.id && draft?.isShared == true)
+    }
+
+    @Test("沒有異常的不受影響:公帳記在公用帳戶、私帳記在個人帳戶,帳戶原樣、沒有提示")
+    func normalEntriesAreUntouched() async {
+        let sharedOnJoint = await editor(for: entry(on: jointFund, shared: true), accounts: withJoint)
+        #expect(sharedOnJoint.accountID == jointFund.id)
+        #expect(sharedOnJoint.accountNotice == nil)
+
+        let personalOnPersonal = await editor(for: entry(on: .bank(SampleAccounts.savings), shared: false), accounts: withJoint)
+        #expect(personalOnPersonal.accountID == SampleAccounts.savings.id)
+        #expect(personalOnPersonal.accountNotice == nil)
+        #expect(!personalOnPersonal.selectableAccounts.map(\.id).contains(jointFund.id), "私帳不列公用帳戶")
+    }
+
+    @Test("編輯時把公帳的收支改成私帳:公用帳戶清空並提示,跟記一筆一樣")
+    func switchingToPersonalWhileEditing() async {
+        let editor = await editor(for: entry(on: jointFund, shared: true), accounts: withJoint)
+
+        editor.isShared = false
+
+        #expect(editor.accountID == nil)
+        #expect(editor.accountNotice != nil)
+        #expect(!(await editor.save()))
+    }
+
+    @Test("成對系統紀錄不受防線影響:帳戶鎖定、原樣送出(後端的成對編輯在防線之前處理)")
+    func lockedSystemRecordIsExempt() async {
+        let locked = await editor(for: entry(on: jointFund, shared: false, system: true), accounts: withJoint)
+
+        #expect(locked.isStructureLocked)
+        #expect(locked.accountID == jointFund.id)
+        #expect(locked.accountNotice == nil)
+        locked.amountText = "150"
+        #expect(await locked.save())
+        #expect(await repository.updatedDrafts[TransactionID("t-joint")]?.accountID == jointFund.id)
     }
 }
 

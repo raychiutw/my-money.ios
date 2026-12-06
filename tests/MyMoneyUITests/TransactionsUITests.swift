@@ -468,9 +468,9 @@ final class TransactionsUITests: XCTestCase {
         let app = XCUIApplication.launchUITesting(signedIn: true)
         app.tabBars.buttons["記帳"].tap()
 
-        // 記帳時間(#207)念在帳戶之後、歸屬之前:「…，帳戶 iOS 測試存款，中午12:30，家庭公帳，支出 120 元」。
+        // 記帳時間(#207)念在帳戶之後、歸屬之前:「…，帳戶 iOS 測試存款，中午12:30，家庭公帳，支出 120 元，餘額 50,000 元」(完成後餘額念在最後,#386)。
         let lunch = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "餐飲，午餐，帳戶 iOS 測試存款，", "，家庭公帳，支出 120 元")
+            NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "餐飲，午餐，帳戶 iOS 測試存款，", "，家庭公帳，支出 120 元，餘額 50,000 元")
         ).firstMatch
         XCTAssertTrue(lunch.waitForExistence(timeout: 5), "午餐那一列沒有念成一句完整的話")
         XCTAssertTrue(
@@ -486,10 +486,48 @@ final class TransactionsUITests: XCTestCase {
 
         // 沒有備註的列用分類名稱，不重複念兩次。薪資在本月 1 號，在清單最下面。
         let salary = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "薪資，帳戶 iOS 測試存款，", "，家庭公帳，收入 45,000 元")
+            NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "薪資，帳戶 iOS 測試存款，", "，家庭公帳，收入 45,000 元，餘額 55,120 元")
         ).firstMatch
         for _ in 0..<5 where !salary.exists { app.swipeUp() }
         XCTAssertTrue(salary.exists, "沒有備註的列沒有用分類名稱念成一句話")
+    }
+
+    /// 家庭公用帳戶禁止記私帳(上游 `308ad99`,#387):已選「小美的共同基金」再改成個人私帳,帳戶欄位清空並寫提示;
+    /// 私帳的帳戶清單不列公用帳戶、只列個人帳戶;提示在重新選了個人帳戶之後消失。
+    @MainActor
+    func testPersonalEntryCannotUseAJointAccount() throws {
+        let app = XCUIApplication.launchUITesting(flags: ["-uiTestingFamilyEntries"], signedIn: true)
+        app.tabBars.buttons["記帳"].tap()
+        app.buttons["transactions.add"].tap()
+        XCTAssertTrue(app.textFields["quickEntry.amount"].waitForExistence(timeout: 3), "沒有打開記一筆")
+
+        // 家庭公帳:公用帳戶可選。
+        app.chooseQuickEntryAccount("小美的共同基金")
+        XCTAssertFalse(app.staticTexts["form.accountNotice"].exists, "選公用帳戶的當下不該有提示")
+
+        // 改成個人私帳:公用帳戶被清空並提示。
+        let personal = app.buttons["個人私帳"]
+        app.revealInQuickEntry(personal)
+        personal.tap()
+        let notice = app.staticTexts["form.accountNotice"]
+        app.revealInQuickEntry(notice)
+        XCTAssertTrue(notice.exists, "已選的公用帳戶改成私帳之後沒有提示")
+        XCTAssertEqual(notice.label, "家庭公用帳戶不能記個人私帳，請改選個人帳戶或改記家庭公帳")
+        let accountRow = app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "帳戶")).firstMatch
+        XCTAssertFalse(accountRow.label.contains("小美的共同基金"), "公用帳戶沒有被清空:\(accountRow.label)")
+
+        // 私帳的帳戶清單只有個人帳戶。
+        accountRow.tap()
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "iOS 測試存款")).firstMatch.waitForExistence(timeout: 3),
+            "私帳的帳戶清單沒有個人帳戶"
+        )
+        XCTAssertFalse(
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "小美的共同基金")).firstMatch.exists,
+            "私帳的帳戶清單還列出家庭公用帳戶"
+        )
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "iOS 測試存款")).firstMatch.tap()
+        XCTAssertFalse(app.staticTexts["form.accountNotice"].waitForExistence(timeout: 1), "重新選了個人帳戶提示還在")
     }
 
     /// 記一筆的支出／收入在 sheet 導覽列中間(分段控制);歸屬是表單裡一般的選擇列，表單裡沒有分段控制(#65)。

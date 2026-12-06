@@ -15,12 +15,12 @@ struct TransactionRowContentTests {
     private func tx(
         note: String = "午餐", type: TransactionType = .expense, category: TransactionCategory = .dining, amount: Int = 120,
         shared: Bool = true, accountName: String? = SampleAccounts.savings.name, recorder: String? = nil, recorderID: UserID? = nil,
-        billing: BillingStatus = .unbilled, recordedAt: Date? = nil, payment: HouseholdPayment? = nil
+        billing: BillingStatus = .unbilled, recordedAt: Date? = nil, payment: HouseholdPayment? = nil, balanceAfter: Int? = nil
     ) -> MyMoneyDomain.Transaction {
         MyMoneyDomain.Transaction(
             id: TransactionID("row"), accountID: SampleAccounts.savings.id, accountName: accountName, type: type, category: category,
             amount: Money(Decimal(amount)), note: note, date: today, isShared: shared, recorderName: recorder, recorderID: recorderID,
-            billing: billing, recordedAt: recordedAt, householdPayment: payment
+            billing: billing, recordedAt: recordedAt, householdPayment: payment, balanceAfter: balanceAfter.map { Money(Decimal($0)) }
         )
     }
 
@@ -34,6 +34,38 @@ struct TransactionRowContentTests {
     func amount() {
         #expect(TransactionRowContent(tx(type: .expense, amount: 120), viewer: nil).amount == .outflow(Money(120)))
         #expect(TransactionRowContent(tx(type: .income, category: .salary, amount: 45000), viewer: nil).amount == .inflow(Money(45000)))
+    }
+
+    @Test("完成後餘額(上游 31fb37f、#262):有值時寫「餘額 $X」放在金額底下,存量原樣顯示;沒有值整行不出現")
+    func balance() {
+        let with = TransactionRowContent(tx(balanceAfter: 94300), viewer: nil)
+        #expect(with.balance == .stock(Money(94300)))
+        #expect(with.balanceText == "餘額 $94,300")
+
+        let none = TransactionRowContent(tx(), viewer: nil)
+        #expect(none.balance == nil, "信用卡、他人的私人帳戶、舊後端都沒有")
+        #expect(none.balanceText == nil)
+    }
+
+    @Test("完成後餘額是負數:帶負號、紅色(帳戶透支);零不帶號也不標紅")
+    func negativeAndZeroBalance() {
+        let overdrawn = TransactionRowContent(tx(balanceAfter: -1500), viewer: nil)
+        #expect(overdrawn.balanceText == "餘額 −$1,500")
+        #expect(overdrawn.balance?.tone == .negative)
+
+        let zero = TransactionRowContent(tx(balanceAfter: 0), viewer: nil)
+        #expect(zero.balanceText == "餘額 $0")
+        #expect(zero.balance?.tone == .neutral)
+    }
+
+    @Test("VoiceOver 整句最後多一句餘額;負數念「負」;沒有餘額整句不變")
+    func spokenBalance() {
+        #expect(
+            TransactionRowContent(tx(balanceAfter: 94300), viewer: nil).spokenText
+                == "餐飲，午餐，帳戶 iOS 測試存款，家庭公帳，支出 120 元，餘額 94,300 元"
+        )
+        #expect(TransactionRowContent(tx(balanceAfter: -1500), viewer: nil).spokenText.hasSuffix("，餘額 負 1,500 元"))
+        #expect(TransactionRowContent(tx(), viewer: nil).spokenText == "餐飲，午餐，帳戶 iOS 測試存款，家庭公帳，支出 120 元")
     }
 
     @Test("圖示取自分類")

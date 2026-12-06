@@ -143,9 +143,13 @@ private struct TransactionDTO: Decodable {
     /// 上游 `d0424df` 起的欄位:扣款帳戶是不是家庭共同帳戶(0/1)與報銷關聯;舊的回應沒有。
     let accountIsJoint: Int?
     let reimbursementID: String?
+    /// 上游 `31fb37f` 起的欄位:這一筆完成後的帳戶餘額;信用卡與他人的私人帳戶是 null,舊的回應沒有。
+    /// 不是數字也只是這一列沒有,不讓整份讀不出來。
+    let accountBalanceAfter: LenientDecimal?
 
     enum CodingKeys: String, CodingKey {
         case id, type, category, amount, note, date
+        case accountBalanceAfter = "account_balance_after"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case accountIsJoint = "account_is_joint"
@@ -185,7 +189,8 @@ private struct TransactionDTO: Decodable {
             billing: BillingStatus(isBilled: (isBilled ?? 0) != 0, defersToNextStatement: (defersToNextStatement ?? 0) != 0),
             recordedAt: RecordedTime.date(fromBackend: createdAt),
             householdPayment: householdPayment,
-            updatedAt: RecordedTime.date(fromBackend: updatedAt)
+            updatedAt: RecordedTime.date(fromBackend: updatedAt),
+            balanceAfter: accountBalanceAfter?.value.map(Money.init)
         )
     }
 }
@@ -217,5 +222,14 @@ private struct TransactionBody: Encodable {
         date = draft.date.iso
         isShared = draft.isShared ? 1 : 0
         defersToNextStatement = draft.defersToNextStatement ? 1 : 0
+    }
+}
+
+/// 欄位是數字才有值;null、不是數字都當作沒有(後端欄位的寬鬆解碼,只影響這一個欄位)。
+private struct LenientDecimal: Decodable {
+    let value: Decimal?
+
+    init(from decoder: Decoder) throws {
+        value = try? decoder.singleValueContainer().decode(Decimal.self)
     }
 }

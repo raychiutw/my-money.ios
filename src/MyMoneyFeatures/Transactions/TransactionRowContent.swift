@@ -25,6 +25,11 @@ public struct TransactionRowContent: Equatable, Sendable {
     /// 資產帳戶名稱;沒有帳戶名稱就不佔一行。
     public let accountName: String?
     public let amount: AmountPresentation
+    /// 這一筆完成後該帳戶的餘額(上游 `31fb37f`、#262),放在金額正下方;存量原樣顯示、負數紅色。
+    /// 後端沒給(信用卡、他人的私人帳戶、舊後端)是 `nil`,整行不出現。
+    public let balance: AmountPresentation?
+    /// 金額底下那一行的字:「餘額 $94,300」;沒有餘額是 `nil`。
+    public var balanceText: String? { balance?.balanceLine }
     public let symbolName: String
     /// 只有不是自己記的才有(#72);VoiceOver 才念誰記的。用 ID 判斷，家人可能同名。
     public let spokenRecorder: String?
@@ -51,6 +56,7 @@ public struct TransactionRowContent: Equatable, Sendable {
         )
         accountName = transaction.accountName
         amount = transaction.amountPresentation
+        balance = transaction.balanceAfter.map(AmountPresentation.stock)
         symbolName = transaction.category.symbolName
         let recorder: String? = {
             guard let viewer, transaction.recorderID == viewer else { return transaction.recorderName }
@@ -66,6 +72,7 @@ public struct TransactionRowContent: Equatable, Sendable {
         parts.append(subtitle.ownership)
         if let billing = subtitle.billing { parts.append(billing) }
         parts.append((transaction.type == .income ? "收入 " : "支出 ") + transaction.amount.spokenText)
+        if let balanceAfter = transaction.balanceAfter { parts.append("餘額 " + balanceAfter.spokenText) }
         spokenText = parts.joined(separator: "，")
     }
 }

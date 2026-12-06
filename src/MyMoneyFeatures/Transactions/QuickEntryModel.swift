@@ -11,8 +11,28 @@ public final class QuickEntryModel: Submitting {
 
     public let title = "記一筆"
 
-    /// 家庭公帳(預設)或個人私帳。
-    public var isShared = true
+    /// 家庭公帳(預設)或個人私帳。改成私帳時,已選的家庭公用帳戶會被清空並寫提示(`JointAccountGuard`)。
+    public var isShared = true {
+        didSet {
+            guard isShared != oldValue else { return }
+            enforceJointAccountGuard()
+        }
+    }
+
+    /// 目前歸屬可以選的帳戶:家庭公帳是完整清單,個人私帳不列家庭公用帳戶。
+    public var selectableAccounts: [Account] { JointAccountGuard.selectable(accounts, isShared: isShared) }
+
+    /// 帳戶欄位旁邊的提示:已選的公用帳戶因為改成私帳被清空時才有;重新選了帳戶或改回公帳就消失。
+    public private(set) var accountNotice: String?
+
+    private func enforceJointAccountGuard() {
+        if isShared {
+            accountNotice = nil
+        } else if JointAccountGuard.isBlockedForPersonal(accountID, among: accounts) {
+            accountID = nil
+            accountNotice = JointAccountGuard.notice
+        }
+    }
 
     /// 切到支出時分類重設為「餐飲」,切到收入時重設為「薪資」(跟 web 一樣);依備註推薦的提示跟著清掉。
     public var type: TransactionType = .expense {
@@ -57,6 +77,7 @@ public final class QuickEntryModel: Submitting {
         didSet {
             // 切到非信用卡的帳戶:「列入下期帳單」收起並重設(上游 ADR 0020)。
             if !isCreditCardSelected { defersToNextStatement = false }
+            if accountID != nil { accountNotice = nil }
         }
     }
 
@@ -111,7 +132,7 @@ public final class QuickEntryModel: Submitting {
         selectedPresetID = nil
         isCategoryChosen = false
         recommendation = nil
-        accountID = accountMemory?.recall(among: accounts)
+        accountID = accountMemory?.recall(among: selectableAccounts)
         hasRecalled = !accounts.isEmpty
     }
 
@@ -129,7 +150,7 @@ public final class QuickEntryModel: Submitting {
             self.accountID = nil
         }
         // 開 sheet 時帳戶清單可能還沒載好:載好之後補帶入上次的帳戶(使用者還沒選時才補)。
-        if accountID == nil, !hasRecalled { accountID = accountMemory?.recall(among: accounts) }
+        if accountID == nil, !hasRecalled { accountID = accountMemory?.recall(among: selectableAccounts) }
         // 載入失敗時還不算帶入過:重試成功再帶入。
         if loaded { hasRecalled = true }
     }
@@ -193,6 +214,10 @@ public final class QuickEntryModel: Submitting {
         errorMessage = nil
         guard !accounts.isEmpty else {
             errorMessage = "請先至「帳戶」建立至少一個帳戶"
+            return false
+        }
+        guard !selectableAccounts.isEmpty else {
+            errorMessage = JointAccountGuard.noPersonalAccount
             return false
         }
         guard let accountID else {
