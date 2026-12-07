@@ -5,7 +5,7 @@ import Observation
 /// 「記一筆」sheet(parity.md「總覽」的記一筆)。每個 session 一份，讓下一筆沿用上一筆的選擇。
 @MainActor
 @Observable
-public final class QuickEntryModel: Submitting {
+public final class QuickEntryModel: Submitting, JointAccountGuarded {
     public private(set) var accounts: [Account] = []
     private var recurringItems: [RecurringItem] = []
 
@@ -23,16 +23,8 @@ public final class QuickEntryModel: Submitting {
     public var selectableAccounts: [Account] { JointAccountGuard.selectable(accounts, isShared: isShared) }
 
     /// 帳戶欄位旁邊的提示:已選的公用帳戶因為改成私帳被清空時才有;重新選了帳戶或改回公帳就消失。
-    public private(set) var accountNotice: String?
+    public package(set) var accountNotice: String?
 
-    private func enforceJointAccountGuard() {
-        if isShared {
-            accountNotice = nil
-        } else if JointAccountGuard.isBlockedForPersonal(accountID, among: accounts) {
-            accountID = nil
-            accountNotice = JointAccountGuard.notice
-        }
-    }
 
     /// 切到支出時分類重設為「餐飲」,切到收入時重設為「薪資」(跟 web 一樣);依備註推薦的提示跟著清掉。
     public var type: TransactionType = .expense {

@@ -5,7 +5,7 @@ import Observation
 /// 新增或編輯週期收支的 sheet(parity.md「週期收支」)。
 @MainActor
 @Observable
-public final class RecurringEditorModel: Submitting {
+public final class RecurringEditorModel: Submitting, JointAccountGuarded {
     /// 關聯帳戶的選項(銀行存款帳戶與信用卡帳戶都可以)。
     public private(set) var accounts: [Account] = []
     public var type: TransactionType = .expense
@@ -46,18 +46,9 @@ public final class RecurringEditorModel: Submitting {
     public var selectableAccounts: [Account] { JointAccountGuard.selectable(accounts, isShared: isShared) }
 
     /// 關聯帳戶旁邊的提示:已選的公用帳戶因為改成私帳(或歷史異常的項目)被清空時才有;重新選了帳戶或改回公帳就消失。
-    public private(set) var accountNotice: String?
+    public package(set) var accountNotice: String?
 
-    /// 私帳記在公用帳戶:帳戶清空、寫提示。關聯帳戶是選填(上游 ADR 0011),清空後可以直接儲存成「無特定帳戶」,
-    /// 所以不像記帳那樣強制改選。
-    private func enforceJointAccountGuard() {
-        if isShared {
-            accountNotice = nil
-        } else if JointAccountGuard.isBlockedForPersonal(accountID, among: accounts) {
-            accountID = nil
-            accountNotice = JointAccountGuard.notice
-        }
-    }
+    // 關聯帳戶是選填(上游 ADR 0011),清空後可以直接儲存成「無特定帳戶」,所以不像記帳那樣強制改選。
 
     public package(set) var errorMessage: String?
     public package(set) var isSaving = false

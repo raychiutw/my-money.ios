@@ -5,7 +5,7 @@ import Observation
 /// 編輯一筆交易記錄的 sheet(parity.md「交易」)。家人記的也能編輯;「信用卡還款」不能編輯(不會建立這個 model)。
 @MainActor
 @Observable
-public final class TransactionEditorModel: Submitting {
+public final class TransactionEditorModel: Submitting, JointAccountGuarded {
     public private(set) var accounts: [Account] = []
 
     /// 改成私帳時,已選的家庭公用帳戶會被清空並寫提示(`JointAccountGuard`);成對系統紀錄不受影響。
@@ -20,18 +20,10 @@ public final class TransactionEditorModel: Submitting {
     public var selectableAccounts: [Account] { JointAccountGuard.selectable(accounts, isShared: isShared) }
 
     /// 帳戶欄位旁邊的提示:已選的公用帳戶因為改成私帳(或歷史異常的紀錄)被清空時才有;重新選了帳戶或改回公帳就消失。
-    public private(set) var accountNotice: String?
+    public package(set) var accountNotice: String?
 
-    /// 私帳記在公用帳戶:帳戶清空、寫提示。成對系統紀錄鎖定帳戶,不處理(後端的成對編輯在防線之前就處理完了)。
-    private func enforceJointAccountGuard() {
-        guard !isStructureLocked else { return }
-        if isShared {
-            accountNotice = nil
-        } else if JointAccountGuard.isBlockedForPersonal(accountID, among: accounts) {
-            accountID = nil
-            accountNotice = JointAccountGuard.notice
-        }
-    }
+    /// 成對系統紀錄鎖定帳戶,不處理(後端的成對編輯在防線之前就處理完了)。
+    var isExemptFromJointAccountGuard: Bool { isStructureLocked }
 
     /// 切換收支時重設分類，跟記一筆一樣。
     public var type: TransactionType {

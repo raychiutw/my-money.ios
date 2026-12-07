@@ -25,6 +25,34 @@ enum JointAccountGuard {
     }
 }
 
+/// 有「歸屬」與「帳戶」兩個欄位的表單 model(記一筆、編輯收支明細、週期收支)。
+/// 歸屬改成私帳(或打開歷史異常的紀錄)時,已選的公用帳戶清空並寫提示,只在這裡實作一份。
+@MainActor
+protocol JointAccountGuarded: AnyObject {
+    var isShared: Bool { get }
+    var accountID: AccountID? { get set }
+    var accounts: [Account] { get }
+    /// 帳戶欄位旁邊的提示:被清空時才有;重新選了帳戶或改回公帳就消失。
+    var accountNotice: String? { get set }
+    /// 不受防線影響的紀錄(成對系統紀錄鎖定帳戶,後端的成對編輯在防線之前就處理完了)。
+    var isExemptFromJointAccountGuard: Bool { get }
+}
+
+extension JointAccountGuarded {
+    var isExemptFromJointAccountGuard: Bool { false }
+
+    /// 私帳記在公用帳戶:帳戶清空、寫提示(不替使用者選別的帳戶)。改回公帳時提示消失。
+    func enforceJointAccountGuard() {
+        guard !isExemptFromJointAccountGuard else { return }
+        if isShared {
+            accountNotice = nil
+        } else if JointAccountGuard.isBlockedForPersonal(accountID, among: accounts) {
+            accountID = nil
+            accountNotice = JointAccountGuard.notice
+        }
+    }
+}
+
 /// 帳戶欄位旁邊的提示列:已選的公用帳戶因為改成私帳被清空時才出現,出現的當下用 VoiceOver 念出來。
 /// 記帳、編輯收支明細與週期收支表單共用。
 struct JointAccountNoticeRow: View {
