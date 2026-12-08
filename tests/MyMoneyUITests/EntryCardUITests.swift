@@ -41,13 +41,18 @@ final class EntryCardUITests: XCTestCase {
                 flags: ["-uiTestingLongRows", "-uiTestingRowParts"], contentSize: size, signedIn: true
             )
             app.tabBars.buttons["記帳"].tap()
-            let window = app.windows.firstMatch.frame
 
             // 最長的一列:七位數的負數餘額。捲到整個露出再量。
             let longest = app.descendants(matching: .any).matching(
                 NSPredicate(format: "identifier == %@ AND label == %@", "row.balance", "餘額 −$1,234,567")
             ).firstMatch
             XCTAssertTrue(ScrollSupport.revealFully(longest, in: app), "\(name):找不到最長的七位數負數餘額(−$1,234,567)")
+            // 視窗框在斷言當下才讀(捲動、鍵盤與字級重啟之後才穩定);附上整個畫面的截圖,給人看有餘額的列長怎樣(#392)。
+            let window = app.windows.firstMatch.frame
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "餘額列-\(name)"
+            shot.lifetime = .keepAlways
+            add(shot)
             let amounts = app.descendants(matching: .any).matching(identifier: "row.amount").allElementsBoundByIndex
                 .filter { $0.exists && $0.frame.minY <= longest.frame.minY }
             let amount = try XCTUnwrap(amounts.max(by: { $0.frame.minY < $1.frame.minY }), "\(name):沒有這一列的金額")
