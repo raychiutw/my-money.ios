@@ -437,3 +437,19 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | `auth-tokens-create-invalid-name.json` | `POST /auth/tokens`,名稱為空白 | 400 | 「請填寫權杖名稱（1–64 字元）」原樣傳遞 |
 | `auth-tokens-create-invalid-days.json` | `POST /auth/tokens`,效期 91 天 | 400 | 「效期必須介於 1 至 90 天」原樣傳遞 |
 | `auth-sessions-third-party.json` | **手寫**(依 `auth-sessions.json` 與上游 `c77f231` `backend/src/handlers/auth.ts` 補上第三方 MCP OAuth 欄位,因錄製腳本無法啟動外部 CIMD client) | 200 | `client_name`、`scope` 拆陣列、`is_third_party` 區分第一方裝置與第三方應用程式 |
+
+### 對齊上游 `b3c0a9e`(常用記帳選項,#400)
+
+2026-12-19 對 prod 錄製 `/quick-presets` CRUD 與排序,建立的兩筆暫存選項(「早餐咖啡」「臨時收入」)錄完皆已刪除並確認清單回到空陣列。
+
+| fixture | 請求 | HTTP | 用來驗證 |
+|---|---|---|---|
+| `quick-presets-list-empty.json` | `GET /quick-presets` | 200 | 尚未建立常用記帳選項時回空陣列 |
+| `quick-presets-create-full.json` | `POST /quick-presets`,家庭公帳支出「早餐咖啡」餐飲 65「7-11 美式」綁定「iOS 測試存款」 | 201 | 建立含金額、備註與綁定帳戶的常用選項,回傳 `account_name` 與 `sort_order` |
+| `quick-presets-create-minimal.json` | `POST /quick-presets`,個人私帳收入「臨時收入」兼職,`amount: null`、`account_id: null` | 201 | 建立未設金額與帳戶的常用選項 |
+| `quick-presets-create-missing-name.json` | `POST /quick-presets`,名稱為空字串 | 400 | 「請填寫常用選項名稱」原樣傳遞 |
+| `quick-presets-list.json` | `GET /quick-presets`,上面兩筆存在時 | 200 | snake_case 列表解碼,含 `is_shared` 0/1、`amount` nullable、`account_id`/`account_name` nullable、`sort_order` |
+| `quick-presets-update-clear.json` | `PUT /quick-presets/:id`,把「早餐咖啡」的 `amount` 與 `account_id` 明確設為 `null` | 200 | 清空選填欄位時必須明確送 `null`,後端回傳 `amount: null`、`account_id: null`、`account_name: null` |
+| `quick-presets-reorder.json` | `PUT /quick-presets/reorder {ids: [id2, id1]}` | 200 | 批次更新排序回 `{success: true}` |
+| `quick-presets-delete.json` | `DELETE /quick-presets/:id`,刪除「早餐咖啡」 | 200 | 刪除成功回 `{success: true}` |
+| `quick-presets-delete-not-found.json` | 再刪一次同一個 id | 404 | 「找不到該常用記帳選項」原樣傳遞 |

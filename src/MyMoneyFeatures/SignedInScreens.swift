@@ -48,6 +48,7 @@ public struct MainScreens {
         accountRepository: any AccountRepository,
         transactionRepository: any TransactionRepository,
         recurringRepository: any RecurringRepository,
+        quickEntryPresetRepository: any QuickEntryPresetRepository,
         savingsGoalRepository: any SavingsGoalRepository,
         statisticsRepository: any StatisticsRepository,
         forecastRepository: any ForecastRepository,
@@ -78,6 +79,7 @@ public struct MainScreens {
         )
         quickEntry = QuickEntryModel(
             transactions: transactionRepository, accounts: accountRepository, recurring: recurringRepository,
+            quickPresets: quickEntryPresetRepository,
             dataVersion: dataVersion, accountMemory: AccountMemory(defaults: defaults, userID: currentUser, purpose: .quickEntry)
         )
         recurring = RecurringModel(

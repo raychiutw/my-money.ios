@@ -141,6 +141,7 @@ struct MyMoneyApp: App {
                 includeLongRows: arguments.contains("-uiTestingLongRows")
             ) + manyTransactions)
             let recurring = InMemoryRecurringRepository.sample(includesFamilyEntries: includesFamily)
+            let quickPresets = InMemoryQuickEntryPresetRepository.sample()
             let goals = InMemorySavingsGoalRepository.sample()
             // 截圖巡覽要看 16 種分類的圓餅圖，其他 UI 測試用預設的 3 種。
             let statistics = arguments.contains("-uiTestingManyCategories")
@@ -181,6 +182,7 @@ struct MyMoneyApp: App {
                 MainScreens(
                     currentUser: user.id,
                     accountRepository: accounts, transactionRepository: transactions, recurringRepository: recurring,
+                    quickEntryPresetRepository: quickPresets,
                     savingsGoalRepository: goals, statisticsRepository: statistics, forecastRepository: forecast,
                     householdRepository: household, botRepository: bot, accountSecurityRepository: security,
                     passkeyRepository: passkeys, personalAccessTokenRepository: personalAccessTokens, defaults: defaults
@@ -224,6 +226,7 @@ struct MyMoneyApp: App {
         let accounts = LiveAccountRepository(client: client)
         let transactions = LiveTransactionRepository(client: client)
         let recurring = LiveRecurringRepository(client: client)
+        let quickPresets = LiveQuickEntryPresetRepository(client: client)
         let goals = LiveSavingsGoalRepository(client: client)
         let statistics = LiveStatisticsRepository(client: client)
         let forecast = LiveForecastRepository(client: client)
@@ -238,6 +241,7 @@ struct MyMoneyApp: App {
             MainScreens(
                 currentUser: user.id,
                 accountRepository: accounts, transactionRepository: transactions, recurringRepository: recurring,
+                quickEntryPresetRepository: quickPresets,
                 savingsGoalRepository: goals, statisticsRepository: statistics, forecastRepository: forecast,
                 householdRepository: household, botRepository: bot, accountSecurityRepository: security,
                 passkeyRepository: passkeys, personalAccessTokenRepository: personalAccessTokens

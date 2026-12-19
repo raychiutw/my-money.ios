@@ -2,12 +2,58 @@ import Foundation
 import MyMoneyDomain
 import Observation
 
+/// 以預設草稿開啟「記一筆」新增模式的資料（供總覽常用選項與複製收支共用，不被 `AccountMemory` 覆蓋）。
+public struct QuickEntryPrefill: Hashable, Sendable {
+    public var type: TransactionType
+    public var category: TransactionCategory
+    public var isShared: Bool
+    public var amountText: String
+    public var note: String
+    public var date: CalendarDay?
+    public var accountID: AccountID?
+    public var activeQuickPresetID: QuickEntryPresetID?
+    public var shouldFocusAmount: Bool
+
+    public init(
+        type: TransactionType,
+        category: TransactionCategory,
+        isShared: Bool,
+        amountText: String,
+        note: String,
+        date: CalendarDay? = nil,
+        accountID: AccountID? = nil,
+        activeQuickPresetID: QuickEntryPresetID? = nil,
+        shouldFocusAmount: Bool = false
+    ) {
+        self.type = type
+        self.category = category
+        self.isShared = isShared
+        self.amountText = amountText
+        self.note = note
+        self.date = date
+        self.accountID = accountID
+        self.activeQuickPresetID = activeQuickPresetID
+        self.shouldFocusAmount = shouldFocusAmount
+    }
+}
+
 /// 「記一筆」sheet(parity.md「總覽」的記一筆)。每個 session 一份，讓下一筆沿用上一筆的選擇。
 @MainActor
 @Observable
 public final class QuickEntryModel: Submitting, JointAccountGuarded {
     public private(set) var accounts: [Account] = []
     private var recurringItems: [RecurringItem] = []
+
+    /// 全部常用記帳選項（上游 `b3c0a9e`、ADR-0049）。
+    public private(set) var quickPresets: [QuickEntryPreset] = []
+    /// 目前套用中的常用記帳選項 ID（供膠囊外框標示）。
+    public private(set) var activeQuickPresetID: QuickEntryPresetID?
+    /// 送出成功後同時存為常用記帳選項（預設關閉，僅新增模式顯示）。
+    public var saveAsQuickPreset = false
+    /// 每次套用未設金額的常用選項時遞增，讓表單將焦點移至金額欄。
+    public private(set) var amountFocusToken = 0
+    /// 新增模式顯示常用記帳選項區塊與「同時存為常用記帳選項」開關。
+    public var supportsQuickPresets: Bool { quickPresetsRepository != nil }
 
     public let title = "記一筆"
 
@@ -90,6 +136,7 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
     @ObservationIgnored private let transactions: any TransactionRepository
     @ObservationIgnored private let accountRepository: any AccountRepository
     @ObservationIgnored private let recurringRepository: any RecurringRepository
+    @ObservationIgnored private let quickPresetsRepository: (any QuickEntryPresetRepository)?
     @ObservationIgnored private let dataVersion: DataVersion
     @ObservationIgnored private let today: () -> CalendarDay
     /// 記住上次選的帳戶(#273);`nil` 是不記(帳戶永遠從空白開始)。
@@ -98,11 +145,14 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
     @ObservationIgnored private var noteHistory = NoteHistory.empty
     /// 這一次打開是否已經帶入過記憶(`prepare` 會因為從帳戶清單頁返回而再跑，不能把使用者清掉的選擇又補回來)。
     @ObservationIgnored private var hasRecalled = false
+    /// 是否已透過 `preparePrefill` 預填草稿：下一次 `startNewEntry()` 消費此標記而不重設欄位。
+    @ObservationIgnored private var hasStagedPrefill = false
 
     public init(
         transactions: any TransactionRepository,
         accounts: any AccountRepository,
         recurring: any RecurringRepository,
+        quickPresets: (any QuickEntryPresetRepository)? = nil,
         dataVersion: DataVersion,
         accountMemory: AccountMemory? = nil,
         today: @escaping () -> CalendarDay = { CalendarDay.today() }
@@ -110,6 +160,7 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
         self.transactions = transactions
         accountRepository = accounts
         recurringRepository = recurring
+        quickPresetsRepository = quickPresets
         self.dataVersion = dataVersion
         self.accountMemory = accountMemory
         self.today = today
@@ -118,17 +169,69 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
 
     /// 開始新的一筆(sheet 打開的那一次):帳戶是空的,不擅自預選(上游 ADR 0011「顯式帳戶選取」，#109);
     /// 唯一的例外是使用者自己上次送出時選的帳戶(#273,刻意偏離,見 `AccountMemory`)，仍可改選;也從沒鎖定分類、沒有推薦提示開始。
+    /// 若已呼叫 `preparePrefill(_:)` / `preparePreset(_:)` 預填草稿，則保留預填內容不被 `AccountMemory` 覆蓋。
     ///
     /// 跟 `prepare` 分開:表單的 `.task` 在從帳戶清單頁返回時會再跑一次 `prepare`,不能因此清掉剛選的帳戶與分類的鎖定。
     public func startNewEntry() {
+        if hasStagedPrefill {
+            hasStagedPrefill = false
+            return
+        }
         selectedPresetID = nil
+        activeQuickPresetID = nil
+        saveAsQuickPreset = false
         isCategoryChosen = false
         recommendation = nil
         accountID = accountMemory?.recall(among: selectableAccounts)
         hasRecalled = !accounts.isEmpty
     }
 
-    /// 載入資產帳戶(表單出現時呼叫，可以重複呼叫);已選的帳戶不在清單裡了才清掉。不預選任何帳戶。
+    /// 以預設草稿開啟新增模式（不被 `AccountMemory` 覆蓋），供總覽常用選項與複製收支複用。
+    public func preparePrefill(_ prefill: QuickEntryPrefill) {
+        errorMessage = nil
+        accountNotice = nil
+        selectedPresetID = nil
+        saveAsQuickPreset = false
+        defersToNextStatement = false
+        type = prefill.type
+        category = prefill.category
+        isCategoryChosen = true
+        recommendation = nil
+        isShared = prefill.isShared
+        note = prefill.note
+        amountText = prefill.amountText
+        date = prefill.date ?? today()
+        if accounts.isEmpty {
+            accountID = prefill.accountID
+        } else if let candidate = prefill.accountID, selectableAccounts.contains(where: { $0.id == candidate }) {
+            accountID = candidate
+        } else {
+            accountID = nil
+        }
+        accountNotice = nil
+        activeQuickPresetID = prefill.activeQuickPresetID
+        hasRecalled = true
+        hasStagedPrefill = true
+    }
+
+    /// 以指定的常用記帳選項預填並啟動新增模式。
+    public func preparePreset(_ preset: QuickEntryPreset) {
+        let trimmedNote = preset.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let validAmount = preset.amount.flatMap { $0.amount > 0 ? $0 : nil }
+        preparePrefill(QuickEntryPrefill(
+            type: preset.type,
+            category: preset.category,
+            isShared: preset.isShared,
+            amountText: validAmount.map { "\($0.amount)" } ?? "",
+            note: trimmedNote.isEmpty ? preset.name : preset.note,
+            date: today(),
+            accountID: preset.accountID,
+            activeQuickPresetID: preset.id,
+            shouldFocusAmount: validAmount == nil
+        ))
+    }
+
+    /// 載入資產帳戶(表單出現時呼叫，可以重複呼叫);已選的帳戶不在可選清單裡了才清掉。不預選任何帳戶。
     public func prepare() async {
         errorMessage = nil
         var loaded = true
@@ -138,13 +241,73 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
             errorMessage = error.localizedDescription
             loaded = false
         }
-        if let accountID, !accounts.contains(where: { $0.id == accountID }) {
+        if let accountID, !selectableAccounts.contains(where: { $0.id == accountID }) {
             self.accountID = nil
         }
         // 開 sheet 時帳戶清單可能還沒載好:載好之後補帶入上次的帳戶(使用者還沒選時才補)。
         if accountID == nil, !hasRecalled { accountID = accountMemory?.recall(among: selectableAccounts) }
         // 載入失敗時還不算帶入過:重試成功再帶入。
         if loaded { hasRecalled = true }
+    }
+
+    /// 載入全部常用記帳選項。失敗時靜默回空，不影響記帳。
+    public func loadQuickPresets() async {
+        guard let quickPresetsRepository else {
+            quickPresets = []
+            return
+        }
+        quickPresets = (try? await quickPresetsRepository.presets()) ?? []
+    }
+
+    /// 在表單內套用常用記帳選項（ADR-0049）：
+    /// - 帶入 type、category（鎖定分類、清除推薦）、isShared、note（空時取 name）、amountText（未設時清空並對焦金額欄）
+    /// - accountID 經 `JointAccountGuard.selectable` 驗證有效才帶入，未綁定或無效時清空強制手動選（不沿用 AccountMemory）
+    /// - 重置週期項目選取 `selectedPresetID = nil`
+    public func applyQuickPreset(_ preset: QuickEntryPreset) {
+        errorMessage = nil
+        selectedPresetID = nil
+        type = preset.type
+        category = preset.category
+        isCategoryChosen = true
+        recommendation = nil
+        isShared = preset.isShared
+        let trimmedNote = preset.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        note = trimmedNote.isEmpty ? preset.name : preset.note
+        if let amount = preset.amount, amount.amount > 0 {
+            amountText = "\(amount.amount)"
+        } else {
+            amountText = ""
+            amountFocusToken += 1
+        }
+        if let candidate = preset.accountID, selectableAccounts.contains(where: { $0.id == candidate }) {
+            accountID = candidate
+        } else {
+            accountID = nil
+        }
+        accountNotice = nil
+        activeQuickPresetID = preset.id
+        hasRecalled = true
+    }
+
+    /// 管理畫面更新常用選項後同步回記帳表單。
+    public func syncQuickPresets(_ updated: [QuickEntryPreset]) {
+        quickPresets = updated
+        if let activeID = activeQuickPresetID, !updated.contains(where: { $0.id == activeID }) {
+            activeQuickPresetID = nil
+        }
+    }
+
+    /// 開啟常用記帳選項管理 sheet（回傳 `nil` 表示未注入 repository）。
+    public func makeQuickPresetsManager() -> QuickPresetsManagerModel? {
+        guard let quickPresetsRepository else { return nil }
+        return QuickPresetsManagerModel(
+            repository: quickPresetsRepository,
+            accounts: accountRepository,
+            initialPresets: quickPresets,
+            initialAccounts: accounts
+        ) { [weak self] updated in
+            self?.syncQuickPresets(updated)
+        }
     }
 
     /// 「帶入週期項目」的候選(上游 2631757):目前類型的週期項目，私帳與看得到的公帳都有;沒有時畫面不顯示選單。
@@ -223,23 +386,41 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
             return false
         }
         guard let amount = positiveAmount(amountText, label: "金額") else { return false }
+        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let shouldSaveAsPreset = saveAsQuickPreset
+        let presetDraft = QuickEntryPresetDraft(
+            name: trimmedNote.isEmpty ? category.name : trimmedNote,
+            type: type,
+            category: category,
+            amount: amount,
+            note: trimmedNote,
+            isShared: isShared,
+            accountID: accountID
+        )
         guard await submitting(failure: "記帳失敗", {
             try await transactions.create(TransactionDraft(
                 accountID: accountID,
                 type: type,
                 category: category,
                 amount: amount,
-                note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+                note: trimmedNote,
                 date: date,
                 isShared: isShared,
                 defersToNextStatement: isCreditCardSelected && defersToNextStatement
             ))
         }) != nil else { return false }
+        if shouldSaveAsPreset, let quickPresetsRepository {
+            if let created = try? await quickPresetsRepository.create(presetDraft) {
+                quickPresets.append(created)
+            }
+        }
         dataVersion.bump()
         accountMemory?.remember(accountID)
         amountText = ""
         note = ""
         selectedPresetID = nil
+        activeQuickPresetID = nil
+        saveAsQuickPreset = false
         date = today()
         // 帳戶不直接沿用在表單上:下一次打開由 `startNewEntry` 依記憶帶入;延期勾選不沿用。
         self.accountID = nil

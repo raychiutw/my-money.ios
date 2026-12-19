@@ -108,6 +108,19 @@ public final class TransactionEditorModel: Submitting, JointAccountGuarded {
 
     public func loadRecurringPresets() async {}
 
+    /// 編輯模式不顯示常用記帳選項與「同時存為常用記帳選項」。
+    public var supportsQuickPresets: Bool { false }
+    public var quickPresets: [QuickEntryPreset] { [] }
+    public var activeQuickPresetID: QuickEntryPresetID? { nil }
+    public var saveAsQuickPreset: Bool {
+        get { false }
+        set {}
+    }
+    public var amountFocusToken: Int { 0 }
+    public func loadQuickPresets() async {}
+    public func applyQuickPreset(_ preset: QuickEntryPreset) {}
+    public func makeQuickPresetsManager() -> QuickPresetsManagerModel? { nil }
+
     @ObservationIgnored private let recordedAt: Date?
     @ObservationIgnored private let updatedAt: Date?
     @ObservationIgnored private let lockedAccountDisplay: String?

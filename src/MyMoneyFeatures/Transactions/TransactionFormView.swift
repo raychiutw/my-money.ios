@@ -46,6 +46,15 @@ public protocol TransactionForm: AnyObject, Observable {
     var selectedPresetID: RecurringItemID? { get set }
     /// 載入週期項目;失敗時不擋記帳。
     func loadRecurringPresets() async
+    /// 常用記帳選項（僅新增模式支援，上游 `b3c0a9e`、ADR-0049）。
+    var supportsQuickPresets: Bool { get }
+    var quickPresets: [QuickEntryPreset] { get }
+    var activeQuickPresetID: QuickEntryPresetID? { get }
+    var saveAsQuickPreset: Bool { get set }
+    var amountFocusToken: Int { get }
+    func loadQuickPresets() async
+    func applyQuickPreset(_ preset: QuickEntryPreset)
+    func makeQuickPresetsManager() -> QuickPresetsManagerModel?
     func save() async -> Bool
 }
 
@@ -59,6 +68,7 @@ struct TransactionFormView<Model: TransactionForm>: View {
     @FocusState private var focusedField: Field?
     /// 這次打開有沒有開始過新的一筆:`.task` 在從帳戶清單頁返回時會再跑，重設只能做一次。
     @State private var didStartEntry = false
+    @State private var presetsManager: QuickPresetsManagerModel?
 
     private enum Field {
         case amount
@@ -75,6 +85,49 @@ struct TransactionFormView<Model: TransactionForm>: View {
                             .id(FormError.id)
                             .foregroundStyle(.red)
                             .accessibilityIdentifier("quickEntry.error")
+                    }
+                }
+
+                // 常用記帳選項（僅新增模式，上游 `b3c0a9e`、ADR-0049）：頂部橫向 CI 外框膠囊與管理入口。
+                if model.supportsQuickPresets {
+                    Section {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 8) {
+                                Label("常用記帳選項", systemImage: "bolt.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                Spacer(minLength: 8)
+                                Button {
+                                    presetsManager = model.makeQuickPresetsManager()
+                                } label: {
+                                    Label(
+                                        model.quickPresets.isEmpty ? "設定常用" : "管理常用",
+                                        systemImage: model.quickPresets.isEmpty ? "plus" : "slider.horizontal.3"
+                                    )
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(Color.ciText)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("quickEntry.managePresets")
+                            }
+
+                            if !model.quickPresets.isEmpty {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(model.quickPresets) { preset in
+                                            QuickPresetCapsuleButton(
+                                                preset: preset,
+                                                isSelected: model.activeQuickPresetID == preset.id
+                                            ) {
+                                                model.applyQuickPreset(preset)
+                                            }
+                                        }
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 2)
                     }
                 }
 
@@ -195,6 +248,15 @@ struct TransactionFormView<Model: TransactionForm>: View {
                         )
                     }
                 }
+
+                // 同時存為常用記帳選項（預設關閉，僅新增模式顯示，ADR-0049）。
+                if model.supportsQuickPresets {
+                    Section {
+                        Toggle("同時存為常用記帳選項", isOn: $model.saveAsQuickPreset)
+                            .tint(Color.ciFill)
+                            .accessibilityIdentifier("quickEntry.saveAsQuickPreset")
+                    }
+                }
             }
             .navigationTitle(model.title)
             .inlineNavigationTitle()
@@ -229,6 +291,13 @@ struct TransactionFormView<Model: TransactionForm>: View {
             // 歷史另外載入:很慢或失敗都不影響記帳，只是少了歷史推薦。
             .task { await model.loadNoteHistory() }
             .task { await model.loadRecurringPresets() }
+            .task { await model.loadQuickPresets() }
+            .onChange(of: model.amountFocusToken) { _, _ in
+                focusedField = .amount
+            }
+            .sheet(item: $presetsManager) { manager in
+                QuickPresetsManagerView(model: manager)
+            }
             .onChange(of: model.categoryHintText) { _, hint in
                 if let hint {
                     AccessibilityNotification.Announcement(hint).post()
