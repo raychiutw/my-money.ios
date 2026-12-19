@@ -20,6 +20,7 @@ struct OverviewScreen: View {
 
     @Environment(AppSession.self) private var session
     @State private var isEntryPresented = false
+    @State private var presetsManager: QuickPresetsManagerModel?
     /// 在總覽的導覽堆疊 push 的畫面。入口不是 `NavigationLink`:列表裡的連結會多一個箭頭。
     @State private var path: [OverviewRoute] = []
 
@@ -66,6 +67,9 @@ struct OverviewScreen: View {
             .sheet(isPresented: $isEntryPresented) {
                 TransactionFormView(model: quickEntry)
             }
+            .sheet(item: $presetsManager) { manager in
+                QuickPresetsManagerView(model: manager)
+            }
             .alert(
                 "無法更新已繳狀態",
                 isPresented: Binding(get: { model.settleError != nil }, set: { if !$0 { model.clearSettleError() } })
@@ -98,6 +102,9 @@ struct OverviewScreen: View {
             summarySection
             if !model.overBudgets.isEmpty {
                 overBudgetSection
+            }
+            if model.supportsQuickPresets {
+                quickPresetsSection
             }
             entriesSection
             upcomingSection
@@ -140,6 +147,29 @@ struct OverviewScreen: View {
                 path.append(.budgets)
             }
             .accessibilityIdentifier("overview.overBudget")
+            .clearListRow()
+        }
+        .compactSectionSpacing()
+    }
+
+    /// 常用記帳選項預設收合快捷列（上游 `b3c0a9e`、`f2f41dd`，ADR-0049）：
+    /// 位於三格數字磚下方、功能入口格上方，依目前視角過濾顯示，點選膠囊直接預填並開啟記一筆 sheet。
+    private var quickPresetsSection: some View {
+        Section {
+            OverviewQuickPresetsBar(
+                headerTitle: model.quickPresetsHeaderTitle,
+                manageTitle: model.quickPresetsManageButtonTitle,
+                emptyMessage: model.quickPresetsEmptyMessage,
+                presets: model.scopedQuickPresets,
+                isExpanded: $model.isQuickPresetsExpanded,
+                onSelect: { preset in
+                    quickEntry.preparePreset(preset)
+                    isEntryPresented = true
+                },
+                onManage: {
+                    presetsManager = model.makeQuickPresetsManager()
+                }
+            )
             .clearListRow()
         }
         .compactSectionSpacing()

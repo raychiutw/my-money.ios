@@ -67,7 +67,8 @@ public struct MainScreens {
         Task { await permissions.loadIfNeeded() }
         overview = OverviewModel(
             accounts: accountRepository, transactions: transactionRepository, statistics: statisticsRepository,
-            goals: savingsGoalRepository, forecast: forecastRepository, permissions: permissions, context: context
+            goals: savingsGoalRepository, forecast: forecastRepository, quickPresets: quickEntryPresetRepository,
+            permissions: permissions, context: context
         )
         accounts = AccountsModel(
             repository: accountRepository, transactions: transactionRepository, currentUser: currentUser,
