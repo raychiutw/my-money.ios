@@ -23,8 +23,9 @@ public struct HouseholdAdvance: Hashable, Sendable, Identifiable {
 
     public var id: UserID { memberID }
 
-    /// 待報銷不大於 0:不能再撥款報銷。
-    public var isSettled: Bool { pendingReimbursement <= .zero }
+    /// 待報銷為 0 且已無任何待報銷明細：已全數結清。
+    /// 若待報銷淨額為 0（例如支出與退款剛好相抵）但仍有待報銷明細，不算已結清，仍可勾選結清或額外處理。
+    public var isSettled: Bool { pendingReimbursement == .zero && advanceItems.isEmpty }
 
     /// 待報銷是負的:公帳退款比待報銷的支出多,留待之後的代墊自動沖抵(上游 ADR 0029),這時不能撥款報銷。
     public var isOffsetPending: Bool { pendingReimbursement < .zero }

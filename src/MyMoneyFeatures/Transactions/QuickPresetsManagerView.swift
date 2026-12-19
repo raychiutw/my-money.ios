@@ -14,14 +14,6 @@ public struct QuickPresetsManagerView: View {
     public var body: some View {
         NavigationStack {
             List {
-                if let message = model.errorMessage {
-                    Section {
-                        Text(message)
-                            .foregroundStyle(.red)
-                            .accessibilityIdentifier("quickPresetsManager.error")
-                    }
-                }
-
                 if model.presets.isEmpty {
                     Section {
                         ContentUnavailableView {
@@ -43,12 +35,23 @@ public struct QuickPresetsManagerView: View {
                                 QuickPresetManagerRow(preset: preset)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("quickPresetsManager.row.\(preset.id.rawValue)")
+                            .trailingMoreMenu(
+                                label: "\(preset.name)的更多動作",
+                                identifier: "quickPresetsManager.more.\(preset.id.rawValue)"
+                            ) {
+                                Button("編輯", systemImage: "pencil") {
+                                    editorModel = model.makeEditEditor(for: preset)
+                                }
+                                Button("刪除", systemImage: "trash", role: .destructive) {
+                                    model.requestDelete(preset)
+                                }
+                            }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 DestructiveSwipeButton {
                                     model.requestDelete(preset)
                                 }
                             }
-                            .accessibilityIdentifier("quickPresetsManager.row.\(preset.id.rawValue)")
                         }
                         .onMove { source, destination in
                             Task { await model.move(from: source, to: destination) }
@@ -75,6 +78,9 @@ public struct QuickPresetsManagerView: View {
             .sheet(item: $editorModel) { editor in
                 QuickPresetEditorView(model: editor)
             }
+            .errorAlert("無法完成", message: model.errorMessage) {
+                model.errorMessage = nil
+            }
             .alert(
                 "刪除常用記帳選項",
                 isPresented: Binding(
@@ -99,10 +105,6 @@ public struct QuickPresetsManagerView: View {
 private struct QuickPresetManagerRow: View {
     let preset: QuickEntryPreset
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var flow: AmountFlow {
-        preset.type == .income ? .inflow : .outflow
-    }
 
     private var subtitle: String {
         var parts = [preset.category.name, OwnershipName.title(isShared: preset.isShared)]
@@ -155,12 +157,13 @@ private struct QuickPresetManagerRow: View {
     @ViewBuilder
     private var amountView: some View {
         if let amount = preset.amount {
-            Text(amount.formatted(flow: flow))
+            let presentation: AmountPresentation = preset.type == .income ? .inflow(amount) : .outflow(amount)
+            AmountText(presentation)
                 .font(.body.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(amount.tone(of: flow).color ?? .primary)
                 .lineLimit(1)
                 .fixedSize()
+                .accessibilityLabel(presentation.spokenText)
         } else {
             Text("手動輸入")
                 .font(.subheadline)

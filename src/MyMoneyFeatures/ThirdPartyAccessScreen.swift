@@ -31,7 +31,7 @@ struct ThirdPartyAccessScreen: View {
                         Text("點選「新增連線」取得公開 MCP 網址或建立個人存取權杖，即可讓 AI 助理查詢帳務或協助記帳。")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        PrimaryCapsuleButton(title: "新增連線", systemImage: "plus") {
+                        GlassCapsuleButton(title: "新增連線", systemImage: "plus") {
                             connectModel = model.makeConnectModel()
                         }
                         .accessibilityIdentifier("thirdParty.emptyConnectNew")
@@ -105,24 +105,52 @@ private struct ThirdPartyConnectionRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            Text(timeSummary)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .lineLimit(2)
+            switch connection {
+            case let .oauth(session):
+                Text("授權於 \(AccountSecurityModel.timeText(session.createdAt))")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            case let .personalAccessToken(token):
+                Text("權杖尾碼 ••••\(token.last4)")
+                    .font(.subheadline.monospaced())
+                    .foregroundStyle(.secondary)
+                Text(token.lastUsedAt.map { "最後使用 \(AccountSecurityModel.timeText($0))" } ?? "尚未使用")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                Text("到期日 \(AccountSecurityModel.timeText(token.expiresAt))")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .opacity(connection.isExpired ? 0.65 : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenText)
     }
 
-    private var timeSummary: String {
+    private var spokenText: String {
+        var parts = [connection.name, connection.kindLabel]
+        if connection.isExpired {
+            parts.append("已失效")
+        } else if connection.isExpiringSoon(relativeTo: now) {
+            parts.append("即將到期")
+        }
+        let summary = ThirdPartyAccessModel.scopeSummary(connection.scopes)
+        if !summary.isEmpty {
+            parts.append("存取範圍 \(summary)")
+        }
         switch connection {
         case let .oauth(session):
-            return "授權於 \(AccountSecurityModel.timeText(session.createdAt))"
+            parts.append("授權於 \(AccountSecurityModel.timeText(session.createdAt))")
         case let .personalAccessToken(token):
-            let lastUsed = token.lastUsedAt.map { "最後使用 \(AccountSecurityModel.timeText($0))" } ?? "尚未使用"
-            return "••••\(token.last4) · \(lastUsed) · \(AccountSecurityModel.timeText(token.expiresAt)) 到期"
+            parts.append("末四碼 \(token.last4)")
+            parts.append(token.lastUsedAt.map { "最後使用 \(AccountSecurityModel.timeText($0))" } ?? "尚未使用")
+            parts.append("\(AccountSecurityModel.timeText(token.expiresAt)) 到期")
         }
+        return parts.joined(separator: "，")
     }
 }
 
@@ -241,7 +269,7 @@ private struct ThirdPartyConnectionDetailScreen: View {
                 isConfirmingRevoke = true
             } label: {
                 ActionRowLabel(
-                    title: connection.kindLabel == "帳號登入" ? "撤銷存取" : "撤銷",
+                    title: connection.revokeActionTitle,
                     systemImage: "trash"
                 )
             }

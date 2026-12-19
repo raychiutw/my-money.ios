@@ -50,6 +50,24 @@ struct HouseholdAdvanceStatesTests {
         #expect(model.statusTitle(of: settled) == "已全數結清")
         #expect(model.statusTitle(of: mei) == "公帳待抵扣")
         #expect(model.statusTitle(of: mine) == "有待請款代墊")
+
+        // 支出與公帳退款剛好相抵、淨額為 $0 但仍有待報銷明細時，不能顯示「已結清」
+        let zeroNetWithItems = HouseholdAdvance(
+            memberID: me, memberName: "小明", totalAdvanced: .zero, totalReimbursed: .zero, pendingReimbursement: .zero,
+            advanceItems: [
+                AdvanceItem(
+                    id: TransactionID("adv-exp"), date: today, category: .dining, note: "晚餐", amount: Money(200),
+                    accountName: "存款", accountKind: .bank, kind: .expense
+                ),
+                AdvanceItem(
+                    id: TransactionID("adv-ref"), date: today, category: .dining, note: "退費", amount: Money(200),
+                    accountName: "存款", accountKind: .bank, kind: .refund
+                ),
+            ],
+            reimbursementItems: []
+        )
+        #expect(!zeroNetWithItems.isSettled, "淨額為 0 但仍有待報銷明細時不算已結清")
+        #expect(model.statusTitle(of: zeroNetWithItems) == "有待請款代墊")
     }
 
     // MARK: 明細的標示

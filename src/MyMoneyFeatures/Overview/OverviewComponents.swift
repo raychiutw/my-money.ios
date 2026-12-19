@@ -37,6 +37,7 @@ struct OverviewQuickPresetsBar: View {
     let onManage: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: isExpanded ? 10 : 0) {
@@ -86,8 +87,12 @@ struct OverviewQuickPresetsBar: View {
 
     private var toggleButton: some View {
         Button {
-            withAnimation(.snappy) {
+            if reduceMotion {
                 isExpanded.toggle()
+            } else {
+                withAnimation(.snappy) {
+                    isExpanded.toggle()
+                }
             }
         } label: {
             HStack(spacing: 6) {
@@ -115,14 +120,11 @@ struct OverviewQuickPresetsBar: View {
     }
 
     private var manageButton: some View {
-        Button(action: onManage) {
-            Label(manageTitle, systemImage: presets.isEmpty ? "plus" : "slider.horizontal.3")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color.ciText)
-                .frame(minHeight: 44)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        GlassCapsuleButton(
+            title: manageTitle,
+            systemImage: presets.isEmpty ? "plus" : "slider.horizontal.3",
+            action: onManage
+        )
         .accessibilityIdentifier("overview.quickPresets.manage")
     }
 }
@@ -137,6 +139,7 @@ struct OverviewEntryCard: View {
     var isWarning = false
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -205,6 +208,7 @@ struct UpcomingEventRow: View {
     let toggle: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
@@ -270,6 +274,7 @@ struct OverviewAccountCardView: View {
 
     @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 176
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {

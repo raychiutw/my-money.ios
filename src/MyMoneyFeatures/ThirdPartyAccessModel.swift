@@ -28,6 +28,13 @@ public enum ThirdPartyConnection: Hashable, Sendable, Identifiable {
         }
     }
 
+    public var revokeActionTitle: String {
+        switch self {
+        case .oauth: "撤銷存取"
+        case .personalAccessToken: "撤銷"
+        }
+    }
+
     public var scopes: [String] {
         switch self {
         case let .oauth(session): session.scopes

@@ -303,7 +303,7 @@ final class OverviewUITests: XCTestCase {
         XCTAssertTrue(manage.exists, "收合時右側管理常用按鈕應維持可見")
         manage.tap()
         XCTAssertTrue(app.buttons["quickPresetsManager.row.preset-coffee"].waitForExistence(timeout: 5), "管理常用 sheet 沒有列出範例選項")
-        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["關閉"].tap()
 
         // 展開後依視角過濾，再點選私帳常用選項直接帶入記一筆。
         toggle.tap()

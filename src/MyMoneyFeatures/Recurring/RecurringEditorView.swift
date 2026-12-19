@@ -126,6 +126,11 @@ struct RecurringEditorView: View {
             }
             .keyboardDismissal(clearing: $focusedField)
             .task { await model.prepare() }
+            .onChange(of: model.categoryHintText) { _, hint in
+                if let hint {
+                    AccessibilityNotification.Announcement(hint).post()
+                }
+            }
             .revealsError(model.errorMessage, clearing: $focusedField)
             .onChange(of: model.errorMessage) { _, message in
                 if let message {

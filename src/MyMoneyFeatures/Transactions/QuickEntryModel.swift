@@ -214,6 +214,9 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
         }
         accountNotice = nil
         activeQuickPresetID = prefill.activeQuickPresetID
+        if prefill.shouldFocusAmount {
+            amountFocusToken += 1
+        }
         hasRecalled = true
         hasStagedPrefill = true
     }
@@ -330,6 +333,7 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
             initialAccounts: accounts
         ) { [weak self] updated in
             self?.syncQuickPresets(updated)
+            self?.dataVersion.bump()
         }
     }
 

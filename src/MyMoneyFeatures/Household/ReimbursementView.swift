@@ -139,11 +139,26 @@ struct ReimbursementView: View {
 
                 if model.usesItemSelection {
                     Section {
-                        Button("標記已額外處理（僅移出清單）") {
+                        Button {
                             isConfirmingMarkSettled = true
+                        } label: {
+                            ActionRowLabel(title: "標記已額外處理（僅移出清單）", systemImage: "checkmark.circle")
                         }
                         .disabled(!model.canMarkSettled)
                         .accessibilityIdentifier("reimbursement.markSettled")
+                        .confirmationDialog("標記已額外處理", isPresented: $isConfirmingMarkSettled, titleVisibility: .visible) {
+                            Button("標記 \(model.selectedIDs.count) 筆") {
+                                Task {
+                                    if let message = await model.markSettled() {
+                                        dismiss()
+                                        onDone(message)
+                                    }
+                                }
+                            }
+                            Button("取消", role: .cancel) {}
+                        } message: {
+                            Text("這些代墊會移出待報銷、記為已額外處理，不會動共同基金。之後可以在已結清明細解除。")
+                        }
                     }
                 }
 
@@ -168,19 +183,6 @@ struct ReimbursementView: View {
                         }
                     }
                 }
-            }
-            .confirmationDialog("標記已額外處理", isPresented: $isConfirmingMarkSettled, titleVisibility: .visible) {
-                Button("標記 \(model.selectedIDs.count) 筆") {
-                    Task {
-                        if let message = await model.markSettled() {
-                            dismiss()
-                            onDone(message)
-                        }
-                    }
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("這些代墊會移出待報銷、記為已額外處理，不會動共同基金。之後可以在已結清明細解除。")
             }
             .keyboardDismissal(clearing: $focusedField)
             .task { await model.load() }

@@ -128,6 +128,7 @@ private struct PATSetupView: View {
     @Bindable var model: ThirdPartyConnectModel
     let showsCloseButton: Bool
     let onClose: () -> Void
+    @Environment(\.locale) private var locale
     @State private var isPickingCustomDate = false
     @FocusState private var focusedField: Field?
 
@@ -148,6 +149,7 @@ private struct PATSetupView: View {
             if let errorMessage = model.errorMessage {
                 Section {
                     Label(errorMessage, systemImage: "exclamationmark.triangle")
+                        .id(FormError.id)
                         .foregroundStyle(.red)
                 }
             }
@@ -193,17 +195,16 @@ private struct PATSetupView: View {
             }
 
             Section("名稱") {
-                LabeledContent("名稱") {
-                    TextField("名稱", text: $model.name, prompt: Text("例如：MuseBot 家庭群組"))
-                        .focused($focusedField, equals: .name)
-                        .submitLabel(.done)
-                        .accessibilityIdentifier("thirdParty.pat.name")
-                }
-                .tapToFocus($focusedField, equals: .name)
+                TextField("名稱", text: $model.name, prompt: Text("例如：MuseBot 家庭群組"))
+                    .focused($focusedField, equals: .name)
+                    .submitLabel(.done)
+                    .accessibilityIdentifier("thirdParty.pat.name")
+                    .tapToFocus($focusedField, equals: .name)
             }
 
             Section {
                 ForEach(ThirdPartyConnectModel.expiryPresets, id: \.self) { days in
+                    let isSelected = model.customExpiryDay == nil && model.expiresInDays == days
                     Button {
                         isPickingCustomDate = false
                         model.chooseExpiryPreset(days)
@@ -212,15 +213,17 @@ private struct PATSetupView: View {
                             Text(days == PersonalAccessToken.defaultExpiryDays ? "\(days) 天（建議）" : "\(days) 天")
                                 .foregroundStyle(.primary)
                             Spacer()
-                            if model.customExpiryDay == nil && model.expiresInDays == days {
+                            if isSelected {
                                 Image(systemName: "checkmark")
                                     .foregroundStyle(Color.ciText)
                             }
                         }
                     }
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .accessibilityIdentifier("thirdParty.pat.expiry.\(days)")
                 }
 
+                let isCustomSelected = model.customExpiryDay != nil
                 Button {
                     isPickingCustomDate = true
                     if model.customExpiryDay == nil {
@@ -232,7 +235,7 @@ private struct PATSetupView: View {
                             .foregroundStyle(.primary)
                         Spacer()
                         if let custom = model.customExpiryDay {
-                            Text(custom.iso)
+                            Text(custom.startOfDay.formatted(Date.FormatStyle.taipei(locale).year().month().day()))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                             Image(systemName: "checkmark")
@@ -240,19 +243,19 @@ private struct PATSetupView: View {
                         }
                     }
                 }
+                .accessibilityAddTraits(isCustomSelected ? .isSelected : [])
                 .accessibilityIdentifier("thirdParty.pat.expiry.custom")
 
                 if isPickingCustomDate || model.customExpiryDay != nil {
-                    DatePicker(
-                        "到期日",
-                        selection: Binding(
-                            get: { (model.customExpiryDay ?? model.minimumCustomExpiryDay).startOfDay },
-                            set: { model.chooseCustomExpiry(CalendarDay(date: $0)) }
+                    DayPickerRow(
+                        title: "到期日",
+                        day: Binding(
+                            get: { model.customExpiryDay ?? model.minimumCustomExpiryDay },
+                            set: { model.chooseCustomExpiry($0) }
                         ),
-                        in: model.minimumCustomExpiryDay.startOfDay...model.maximumCustomExpiryDay.startOfDay,
-                        displayedComponents: .date
+                        minimum: model.minimumCustomExpiryDay,
+                        maximum: model.maximumCustomExpiryDay
                     )
-                    .environment(\.timeZone, CalendarDay.timeZone)
                     .accessibilityIdentifier("thirdParty.pat.expiry.picker")
                 }
             } header: {
@@ -272,6 +275,8 @@ private struct PATSetupView: View {
         }
         .navigationTitle(model.recreatingToken == nil ? "個人存取權杖" : "重新建立存取權杖")
         .inlineNavigationTitle()
+        .keyboardDismissal(clearing: $focusedField)
+        .revealsError(model.errorMessage, clearing: $focusedField)
         .toolbar {
             if showsCloseButton {
                 SheetCloseButton(action: onClose)

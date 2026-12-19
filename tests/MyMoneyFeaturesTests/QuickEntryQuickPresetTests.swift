@@ -18,21 +18,23 @@ struct QuickEntryQuickPresetTests {
         model: QuickEntryModel,
         transactions: InMemoryTransactionRepository,
         presetsRepo: InMemoryQuickEntryPresetRepository,
-        accountsRepo: InMemoryAccountRepository
+        accountsRepo: InMemoryAccountRepository,
+        dataVersion: DataVersion
     ) {
         let transactions = InMemoryTransactionRepository(transactions: [])
         let presetsRepo = InMemoryQuickEntryPresetRepository(presets: presets)
         let accountsRepo = InMemoryAccountRepository(accounts: accounts, summary: .zero)
+        let dataVersion = DataVersion()
         let model = QuickEntryModel(
             transactions: transactions,
             accounts: accountsRepo,
             recurring: InMemoryRecurringRepository(items: recurring),
             quickPresets: presetsRepo,
-            dataVersion: DataVersion(),
+            dataVersion: dataVersion,
             accountMemory: memory,
             today: { today }
         )
-        return (model, transactions, presetsRepo, accountsRepo)
+        return (model, transactions, presetsRepo, accountsRepo, dataVersion)
     }
 
     @Test("載入全部常用記帳選項，失敗時靜默回空不擋記帳")
@@ -48,7 +50,7 @@ struct QuickEntryQuickPresetTests {
             accountID: SampleAccounts.savings.id,
             accountName: SampleAccounts.savings.name
         )
-        let (model, _, presetsRepo, _) = makeModel(presets: [preset])
+        let (model, _, presetsRepo, _, _) = makeModel(presets: [preset])
 
         await model.loadQuickPresets()
         #expect(model.quickPresets == [preset])
@@ -83,7 +85,7 @@ struct QuickEntryQuickPresetTests {
             accountID: SampleAccounts.savings.id,
             accountName: SampleAccounts.savings.name
         )
-        let (model, _, _, _) = makeModel(presets: [preset], recurring: [recurringItem])
+        let (model, _, _, _, _) = makeModel(presets: [preset], recurring: [recurringItem])
         await model.prepare()
         await model.loadRecurringPresets()
         model.selectedPresetID = recurringItem.id
@@ -124,7 +126,7 @@ struct QuickEntryQuickPresetTests {
             accountID: SampleAccounts.meiJointFund.id,
             accountName: SampleAccounts.meiJointFund.name
         )
-        let (model, _, _, _) = makeModel(presets: [preset])
+        let (model, _, _, _, _) = makeModel(presets: [preset])
         await model.prepare()
         model.amountText = "999"
         let beforeToken = model.amountFocusToken
@@ -165,7 +167,7 @@ struct QuickEntryQuickPresetTests {
             isShared: false,
             accountID: SampleAccounts.meiJointFund.id
         )
-        let (model, _, _, _) = makeModel(presets: [unbound, blockedJoint], memory: memory)
+        let (model, _, _, _, _) = makeModel(presets: [unbound, blockedJoint], memory: memory)
         await model.prepare()
         model.startNewEntry()
         #expect(model.accountID == SampleAccounts.savings.id)
@@ -199,7 +201,7 @@ struct QuickEntryQuickPresetTests {
             isShared: false,
             accountID: SampleAccounts.meiJointFund.id // 私帳綁公帳，載入後應被清空
         )
-        let (model, _, _, _) = makeModel(presets: [preset], memory: memory)
+        let (model, _, _, _, _) = makeModel(presets: [preset], memory: memory)
 
         // 模擬從總覽點選（尚未載入帳戶）
         model.preparePreset(preset)
@@ -225,7 +227,7 @@ struct QuickEntryQuickPresetTests {
 
     @Test("開啟「同時存為常用記帳選項」送出交易成功後順手建立範本，失敗靜默不影響主記帳")
     func saveAsQuickPresetCreatesTemplateAndSilentlyIgnoresFailure() async {
-        let (model, transactions, presetsRepo, _) = makeModel()
+        let (model, transactions, presetsRepo, _, _) = makeModel()
         await model.prepare()
         model.startNewEntry()
         #expect(!model.saveAsQuickPreset)
@@ -264,5 +266,52 @@ struct QuickEntryQuickPresetTests {
         #expect(await transactions.createdDrafts.count == 2)
         #expect(model.errorMessage == nil)
         #expect(!model.saveAsQuickPreset)
+    }
+
+    @Test("從總覽點選未設金額的常用選項預填時，觸發對焦金額欄；已設金額則不觸發")
+    func preparePresetFocusesAmountOnlyWhenAmountIsMissing() {
+        let noAmount = QuickEntryPreset(
+            id: QuickEntryPresetID("p-no-amount"),
+            name: "超市採買",
+            type: .expense,
+            category: .dining,
+            amount: nil,
+            note: "全聯",
+            isShared: true,
+            accountID: SampleAccounts.savings.id
+        )
+        let withAmount = QuickEntryPreset(
+            id: QuickEntryPresetID("p-with-amount"),
+            name: "早餐咖啡",
+            type: .expense,
+            category: .dining,
+            amount: Money(65),
+            note: "美式",
+            isShared: false,
+            accountID: SampleAccounts.savings.id
+        )
+        let (model, _, _, _, _) = makeModel(presets: [noAmount, withAmount])
+        let initialToken = model.amountFocusToken
+
+        model.preparePreset(withAmount)
+        #expect(model.amountFocusToken == initialToken, "已設金額的常用選項不遞增對焦 token")
+
+        model.preparePreset(noAmount)
+        #expect(model.amountFocusToken == initialToken + 1, "未設金額的常用選項應遞增對焦 token")
+    }
+
+    @Test("從記一筆管理常用記帳選項後，遞增 DataVersion 讓總覽頁同步更新")
+    func managingQuickPresetsFromQuickEntryBumpsDataVersion() async throws {
+        let (model, _, _, _, dataVersion) = makeModel()
+        let initialVersion = dataVersion.value
+
+        let manager = try #require(model.makeQuickPresetsManager())
+        let editor = manager.makeCreateEditor()
+        editor.name = "午餐便當"
+        editor.amountText = "110"
+        #expect(await editor.save())
+
+        #expect(model.quickPresets.map(\.name) == ["午餐便當"])
+        #expect(dataVersion.value == initialVersion + 1, "管理常用選項異動後必須遞增 dataVersion 通知總覽頁重載")
     }
 }

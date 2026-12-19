@@ -69,6 +69,7 @@ struct TransactionFormView<Model: TransactionForm>: View {
     /// 編輯模式點擊「複製為新收支」時呼叫：由外層關閉編輯 sheet 後改以預填草稿開啟新增表單。
     var onDuplicate: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var focusedField: Field?
     /// 這次打開有沒有開始過新的一筆:`.task` 在從帳戶清單頁返回時會再跑，重設只能做一次。
     @State private var didStartEntry = false
@@ -96,24 +97,7 @@ struct TransactionFormView<Model: TransactionForm>: View {
                 if model.supportsQuickPresets {
                     Section {
                         VStack(alignment: .leading, spacing: 10) {
-                            HStack(spacing: 8) {
-                                Label("常用記帳選項", systemImage: "bolt.fill")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                Spacer(minLength: 8)
-                                Button {
-                                    presetsManager = model.makeQuickPresetsManager()
-                                } label: {
-                                    Label(
-                                        model.quickPresets.isEmpty ? "設定常用" : "管理常用",
-                                        systemImage: model.quickPresets.isEmpty ? "plus" : "slider.horizontal.3"
-                                    )
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(Color.ciText)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("quickEntry.managePresets")
-                            }
+                            quickPresetsHeader
 
                             if !model.quickPresets.isEmpty {
                                 ScrollView(.horizontal, showsIndicators: false) {
@@ -327,6 +311,33 @@ struct TransactionFormView<Model: TransactionForm>: View {
                 if let message {
                     AccessibilityNotification.Announcement(message).post()
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var quickPresetsHeader: some View {
+        let title = Label("常用記帳選項", systemImage: "bolt.fill")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+        let manage = GlassCapsuleButton(
+            title: model.quickPresets.isEmpty ? "設定常用" : "管理常用",
+            systemImage: model.quickPresets.isEmpty ? "plus" : "slider.horizontal.3"
+        ) {
+            presetsManager = model.makeQuickPresetsManager()
+        }
+        .accessibilityIdentifier("quickEntry.managePresets")
+
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                title
+                manage
+            }
+        } else {
+            HStack(spacing: 8) {
+                title
+                Spacer(minLength: 8)
+                manage
             }
         }
     }

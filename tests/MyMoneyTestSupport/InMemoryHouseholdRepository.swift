@@ -162,10 +162,12 @@ public actor InMemoryHouseholdRepository: HouseholdRepository {
             )
             let reimbursed = advance.totalReimbursed + item.signedAmount
             if selected.isEmpty {
+                let newPending = max(advance.totalAdvanced - reimbursed, .zero)
                 return HouseholdAdvance(
                     memberID: advance.memberID, memberName: advance.memberName, totalAdvanced: advance.totalAdvanced,
-                    totalReimbursed: reimbursed, pendingReimbursement: max(advance.totalAdvanced - reimbursed, .zero),
-                    advanceItems: remaining, reimbursementItems: [item] + advance.reimbursementItems,
+                    totalReimbursed: reimbursed, pendingReimbursement: newPending,
+                    advanceItems: newPending == .zero ? [] : remaining,
+                    reimbursementItems: [item] + advance.reimbursementItems,
                     receivingAccounts: advance.receivingAccounts, settledItems: advance.settledItems,
                     linkedReimbursed: advance.linkedReimbursed, unlinkedReimbursed: max(advance.unlinkedReimbursed + item.signedAmount, .zero)
                 )
