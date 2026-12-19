@@ -65,7 +65,8 @@ public struct MainScreens {
             goals: savingsGoalRepository, forecast: forecastRepository, permissions: permissions, context: context
         )
         accounts = AccountsModel(
-            repository: accountRepository, permissions: permissions, households: householdRepository, context: context
+            repository: accountRepository, transactions: transactionRepository, currentUser: currentUser,
+            permissions: permissions, households: householdRepository, context: context
         )
         transactions = TransactionsModel(
             repository: transactionRepository, accounts: accountRepository, currentUser: currentUser,
