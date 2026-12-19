@@ -174,15 +174,16 @@ struct MyMoneyApp: App {
                 }
             }
             let bot = InMemoryBotRepository.sample()
-            let security = InMemoryAccountSecurityRepository.sample()
+            let security = InMemoryAccountSecurityRepository.sample(includeThirdParty: true)
             let passkeys = InMemoryPasskeyRepository.sample()
+            let personalAccessTokens = InMemoryPersonalAccessTokenRepository.sample()
             signedIn = SignedInScreens { user in
                 MainScreens(
                     currentUser: user.id,
                     accountRepository: accounts, transactionRepository: transactions, recurringRepository: recurring,
                     savingsGoalRepository: goals, statisticsRepository: statistics, forecastRepository: forecast,
                     householdRepository: household, botRepository: bot, accountSecurityRepository: security,
-                    passkeyRepository: passkeys, defaults: defaults
+                    passkeyRepository: passkeys, personalAccessTokenRepository: personalAccessTokens, defaults: defaults
                 )
             }
             copiedFeedbackOverride = .seconds(30)
@@ -230,6 +231,7 @@ struct MyMoneyApp: App {
         let bot = LiveBotRepository(client: client)
         let security = LiveAccountSecurityRepository(client: client)
         let passkeys = LivePasskeyRepository(client: client, authenticator: passkeyAuthenticator)
+        let personalAccessTokens = LivePersonalAccessTokenRepository(client: client)
         // 登入後的畫面 model:每次有人登入時重建一份(見 `SignedInScreens`),
         // 資料版本也是每個 session 一份，這個 session 的所有畫面共用。
         signedIn = SignedInScreens { user in
@@ -238,7 +240,7 @@ struct MyMoneyApp: App {
                 accountRepository: accounts, transactionRepository: transactions, recurringRepository: recurring,
                 savingsGoalRepository: goals, statisticsRepository: statistics, forecastRepository: forecast,
                 householdRepository: household, botRepository: bot, accountSecurityRepository: security,
-                passkeyRepository: passkeys
+                passkeyRepository: passkeys, personalAccessTokenRepository: personalAccessTokens
             )
         }
         copiedFeedbackOverride = nil

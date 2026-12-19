@@ -23,7 +23,8 @@ struct SignedInScreensTests {
                 householdRepository: InMemoryHouseholdRepository(household: nil),
                 botRepository: InMemoryBotRepository(bindings: []),
                 accountSecurityRepository: InMemoryAccountSecurityRepository(sessions: []),
-                passkeyRepository: InMemoryPasskeyRepository(passkeys: [])
+                passkeyRepository: InMemoryPasskeyRepository(passkeys: []),
+                personalAccessTokenRepository: InMemoryPersonalAccessTokenRepository()
             )
         }
     }

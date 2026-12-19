@@ -414,3 +414,17 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | `recurring-unsettle.json`(重錄) | `POST /recurring/:id/settle {settled: false, month: 2026-12}`(房租) | 200 | 上游 `c94fa2f` 修復 D1 `LIKE` 長度上限(#259)後，取消本期已繳直接回 200 `{id, month, is_settled: false}` |
 | `recurring-amortize-split.json` | `GET /recurring/amortize?scope=all` | 200 | 上游 `38216c8` 新增每一項的 `base_remaining_monthly_share`(年繳保費 2,000、總 `remaining_monthly_share` 12,000),與頂層 `base_remaining_monthly_expense` 14,000、`catchup_monthly_add` 10,000 |
 
+### 對齊上游 `c77f231`(個人存取權杖與第三方存取,#404)
+
+2026-12-19 對 prod 錄製 `/auth/tokens` CRUD,建立的暫存權杖「iOS 測試權杖」錄完即撤銷並確認清單回到空陣列;`auth-tokens-create.json` 的明文 `token` 已替換為保留相同 `last4` 的假值。
+
+| fixture | 請求 | HTTP | 用來驗證 |
+|---|---|---|---|
+| `auth-tokens-empty.json` | `GET /auth/tokens` | 200 | 尚未建立權杖時回空陣列 |
+| `auth-tokens-create.json` | `POST /auth/tokens {name:"iOS 測試權杖", scopes:["read","transactions:write"], expires_in_days:30}` | 201 | 建立回應含 `token`、`last4`、`scopes`、`expires_at`、`created_at`(明文已脫敏為假值) |
+| `auth-tokens-list.json` | `GET /auth/tokens`,建立暫存權杖後 | 200 | snake_case 列表解碼,含 `last_used_at: null`、`expired: false` |
+| `auth-tokens-delete.json` | `DELETE /auth/tokens/:id`,撤銷暫存權杖 | 200 | 撤銷成功 |
+| `auth-tokens-delete-not-found.json` | 再撤銷同一個 id | 404 | 「找不到此個人存取權杖」原樣傳遞 |
+| `auth-tokens-create-invalid-name.json` | `POST /auth/tokens`,名稱為空白 | 400 | 「請填寫權杖名稱（1–64 字元）」原樣傳遞 |
+| `auth-tokens-create-invalid-days.json` | `POST /auth/tokens`,效期 91 天 | 400 | 「效期必須介於 1 至 90 天」原樣傳遞 |
+| `auth-sessions-third-party.json` | **手寫**(依 `auth-sessions.json` 與上游 `c77f231` `backend/src/handlers/auth.ts` 補上第三方 MCP OAuth 欄位,因錄製腳本無法啟動外部 CIMD client) | 200 | `client_name`、`scope` 拆陣列、`is_third_party` 區分第一方裝置與第三方應用程式 |

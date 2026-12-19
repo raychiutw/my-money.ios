@@ -154,4 +154,43 @@ struct AccountSecurityTests {
         await submission.value
         #expect(!model.isChangingPassword)
     }
+
+    @Test("登入裝置僅列第一方裝置,排除第三方 MCP OAuth 連線")
+    func deviceSessionsExcludeThirdParty() async {
+        let claude = InMemoryAccountSecurityRepository.claudeDesktop
+        let model = AccountSecurityModel(repository: InMemoryAccountSecurityRepository.sample(includeThirdParty: true))
+
+        await model.load()
+
+        #expect(model.deviceSessions == [webBrowser, thisPhone])
+        #expect(model.thirdPartySessions == [claude])
+    }
+
+    @Test("只有第三方連線時,登出其他所有裝置仍可操作,且確認提示明講包含已連結的第三方應用程式")
+    func signOutOthersEnabledWhenOnlyThirdPartyExists() async {
+        let claude = InMemoryAccountSecurityRepository.claudeDesktop
+        let model = AccountSecurityModel(repository: InMemoryAccountSecurityRepository(sessions: [claude, thisPhone]))
+
+        await model.load()
+
+        #expect(model.deviceSessions == [thisPhone])
+        #expect(model.hasOtherSessions)
+        #expect(model.signOutOthersConfirmation.contains("已連結的第三方應用程式"))
+    }
+
+    @Test("修改密碼預設不撤銷個人存取權杖;開啟後送出 revokeAccessTokens: true 並於成功後重設為關閉")
+    func changePasswordRevokeAccessTokensToggle() async {
+        let repository = InMemoryAccountSecurityRepository.sample()
+        let model = AccountSecurityModel(repository: repository)
+        #expect(!model.revokeAccessTokensOnPasswordChange)
+
+        model.currentPassword = "old-secret"
+        model.newPassword = "new-secret"
+        model.revokeAccessTokensOnPasswordChange = true
+
+        await model.changePassword()
+
+        #expect(await repository.passwordChanges.map(\.revokeAccessTokens) == [true])
+        #expect(!model.revokeAccessTokensOnPasswordChange)
+    }
 }

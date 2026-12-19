@@ -1,10 +1,11 @@
 import MyMoneyDomain
 import SwiftUI
 
-/// 「我的」→ 帳號安全(#338、#339,與 web 的設定頁對等):通行金鑰、登入裝置、修改密碼。
+/// 「我的」→ 帳號安全(#338、#339、#404,與 web 的設定頁對等):通行金鑰、登入裝置、第三方存取、修改密碼。
 struct AccountSecurityScreen: View {
     @Bindable var model: AccountSecurityModel
     let passkeys: PasskeysModel
+    let thirdPartyAccess: ThirdPartyAccessModel
     @State private var isNamingNewPasskey = false
     @State private var newPasskeyName = ""
     @State private var renamingPasskey: Passkey?
@@ -22,6 +23,7 @@ struct AccountSecurityScreen: View {
         List {
             passkeysSection
             sessionsSection
+            thirdPartyAccessSection
             passwordSection
         }
         .skeletonTransition(value: model.isLoadingSessions || passkeys.isLoading)
@@ -132,7 +134,7 @@ struct AccountSecurityScreen: View {
     }
 
     private var sessionsSection: some View {
-        Section("登入裝置") {
+        Section {
             if model.isLoadingSessions {
                 SkeletonItemRow()
                     .skeletonAnnouncement()
@@ -145,7 +147,7 @@ struct AccountSecurityScreen: View {
                     Task { await model.load() }
                 }
             }
-            ForEach(model.loginSessions ?? []) { session in
+            ForEach(model.deviceSessions ?? []) { session in
                 LoginSessionRow(session: session)
                     .trailingMoreMenu(
                         label: "\(session.deviceName)的更多動作", identifier: "security.session.more",
@@ -178,9 +180,26 @@ struct AccountSecurityScreen: View {
                     }
                     Button("取消", role: .cancel) {}
                 } message: {
-                    Text("除了這台裝置，其他登入的裝置都需要重新登入。")
+                    Text(model.signOutOthersConfirmation)
                 }
             }
+        } header: {
+            Text("登入裝置")
+        } footer: {
+            Text("第三方應用程式連線請至「第三方存取」管理。")
+        }
+    }
+
+    private var thirdPartyAccessSection: some View {
+        Section {
+            NavigationLink {
+                ThirdPartyAccessScreen(model: thirdPartyAccess)
+            } label: {
+                ActionRowLabel(title: "第三方存取", systemImage: "link")
+            }
+            .accessibilityIdentifier("security.thirdPartyAccess")
+        } footer: {
+            Text("統一管理已連結的應用程式（MCP OAuth）與個人存取權杖（PAT）。")
         }
     }
 
@@ -204,6 +223,9 @@ struct AccountSecurityScreen: View {
                     .accessibilityIdentifier("security.newPassword")
             }
             .tapToFocus($focusedField, equals: .new)
+            Toggle("同時撤銷所有個人存取權杖", isOn: $model.revokeAccessTokensOnPasswordChange)
+                .tint(Color.ciFill)
+                .accessibilityIdentifier("security.revokeAccessTokens")
             Button {
                 focusedField = nil
                 Task { await model.changePassword() }

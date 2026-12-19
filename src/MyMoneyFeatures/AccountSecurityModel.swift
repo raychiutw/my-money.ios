@@ -16,6 +16,8 @@ public final class AccountSecurityModel {
 
     public var currentPassword = ""
     public var newPassword = ""
+    /// 修改密碼時是否同時撤銷所有個人存取權杖(預設關閉,#404)。
+    public var revokeAccessTokensOnPasswordChange = false
     public private(set) var isChangingPassword = false
     /// 修改密碼成功時後端的訊息(「密碼已更新，其他裝置已登出」)。
     public private(set) var passwordChangedMessage: String?
@@ -33,8 +35,22 @@ public final class AccountSecurityModel {
 
     public var isLoadingSessions: Bool { loginSessions == nil && sessionsErrorMessage == nil }
 
-    /// 有這台以外的裝置時,才能「登出其他所有裝置」。
+    /// 第一方登入裝置(排除透過 MCP OAuth 授權的第三方應用程式,#404)。
+    public var deviceSessions: [LoginSession]? {
+        loginSessions?.filter { !$0.isThirdParty }
+    }
+
+    /// 透過 MCP OAuth 授權的第三方應用程式(#404)。
+    public var thirdPartySessions: [LoginSession]? {
+        loginSessions?.filter(\.isThirdParty)
+    }
+
+    /// 有這台以外的裝置或已連結的第三方應用程式時,都能「登出其他所有裝置」。
     public var hasOtherSessions: Bool { loginSessions?.contains { !$0.isCurrent } ?? false }
+
+    public var signOutOthersConfirmation: String {
+        "除了這台裝置，其他登入的裝置與已連結的第三方應用程式都需要重新登入。"
+    }
 
     public var canChangePassword: Bool {
         !isChangingPassword && !currentPassword.isEmpty && newPassword.count >= Self.minimumPasswordLength
@@ -82,7 +98,7 @@ public final class AccountSecurityModel {
         await load()
     }
 
-    /// 成功後清空欄位、重新載入清單(其他裝置已被後端登出);這台的權杖不變。
+    /// 成功後清空欄位、重設撤銷權杖開關、重新載入清單(其他裝置已被後端登出);這台的權杖不變。
     public func changePassword() async {
         guard canChangePassword else { return }
         isChangingPassword = true
@@ -90,7 +106,11 @@ public final class AccountSecurityModel {
         passwordChangedMessage = nil
         passwordErrorMessage = nil
         do {
-            passwordChangedMessage = try await repository.changePassword(current: currentPassword, new: newPassword)
+            passwordChangedMessage = try await repository.changePassword(
+                current: currentPassword,
+                new: newPassword,
+                revokeAccessTokens: revokeAccessTokensOnPasswordChange
+            )
         } catch {
             let message = error.localizedDescription
             passwordErrorMessage = message.isEmpty ? "修改密碼失敗" : message
@@ -98,6 +118,7 @@ public final class AccountSecurityModel {
         }
         currentPassword = ""
         newPassword = ""
+        revokeAccessTokensOnPasswordChange = false
         await load()
     }
 }

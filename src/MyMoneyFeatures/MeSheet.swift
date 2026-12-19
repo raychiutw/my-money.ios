@@ -71,7 +71,11 @@ struct MeSheet: View {
             }
             .accessibilityIdentifier("me.bot")
             NavigationLink("帳號安全") {
-                AccountSecurityScreen(model: screens.accountSecurity, passkeys: screens.passkeys)
+                AccountSecurityScreen(
+                    model: screens.accountSecurity,
+                    passkeys: screens.passkeys,
+                    thirdPartyAccess: screens.thirdPartyAccess
+                )
             }
             .accessibilityIdentifier("me.accountSecurity")
         }
