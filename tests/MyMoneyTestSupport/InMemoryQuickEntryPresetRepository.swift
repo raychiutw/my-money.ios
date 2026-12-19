@@ -6,6 +6,7 @@ public actor InMemoryQuickEntryPresetRepository: QuickEntryPresetRepository {
     private var stored: [QuickEntryPreset]
     private var accountNames: [AccountID: String]
     private var nextID = 1
+    public private(set) var fetchCount = 0
     public private(set) var createdDrafts: [QuickEntryPresetDraft] = []
     public private(set) var updatedCalls: [(id: QuickEntryPresetID, draft: QuickEntryPresetDraft)] = []
     public private(set) var deletedIDs: [QuickEntryPresetID] = []
@@ -77,6 +78,7 @@ public actor InMemoryQuickEntryPresetRepository: QuickEntryPresetRepository {
 
     public func presets() async throws -> [QuickEntryPreset] {
         await gate?.pass()
+        fetchCount += 1
         if let listError { throw listError }
         return stored
     }

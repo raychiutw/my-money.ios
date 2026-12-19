@@ -78,11 +78,69 @@ public final class OverviewModel {
         forecastTrend?.spokenSummary(today: today(), locale: locale)
     }
 
+    /// 全部常用記帳選項（上游 `b3c0a9e`、`f2f41dd`，ADR-0049；嚴格個人私有，依視角過濾顯示）。
+    public private(set) var quickPresets: [QuickEntryPreset] = []
+    /// 總覽常用記帳選項區塊是否展開：每次開啟預設收合（不跨啟動記憶）。
+    public var isQuickPresetsExpanded = false
+    /// 是否有注入常用記帳選項 repository（供畫面決定是否顯示區塊）。
+    public var supportsQuickPresets: Bool { quickPresetsRepository != nil }
+
+    /// 依目前視角過濾後的常用記帳選項：`all` 全部、`household` 只列公帳、`personal` 只列私帳。
+    public var scopedQuickPresets: [QuickEntryPreset] {
+        switch scope {
+        case .all: quickPresets
+        case .household: quickPresets.filter(\.isShared)
+        case .personal: quickPresets.filter { !$0.isShared }
+        }
+    }
+
+    /// 總覽常用記帳選項區塊標題，收合與展開時皆顯示目前視角下的筆數。
+    public var quickPresetsHeaderTitle: String {
+        "常用記帳選項 (\(scopedQuickPresets.count))"
+    }
+
+    /// 總覽常用記帳選項右側管理按鈕文字：目前視角無選項顯示「設定常用」，否則顯示「管理常用」。
+    public var quickPresetsManageButtonTitle: String {
+        scopedQuickPresets.isEmpty ? "設定常用" : "管理常用"
+    }
+
+    /// 展開後無可顯示選項時的空狀態引導文案（區分完全無範本與該視角無對應選項）。
+    public var quickPresetsEmptyMessage: String {
+        if quickPresets.isEmpty {
+            return "建立常用記帳選項（如早餐、加油、超市採買），日後一鍵帶入快速記帳"
+        }
+        let scopeName = scope == .household ? OwnershipName.household : OwnershipName.personal
+        return "目前「\(scopeName)」視角下無對應常用選項"
+    }
+
+    /// 管理畫面更新常用選項後即時同步回總覽。
+    public func syncQuickPresets(_ updated: [QuickEntryPreset]) {
+        quickPresets = updated
+        hasLoadedQuickPresets = true
+    }
+
+    /// 開啟常用記帳選項管理 sheet（回傳 `nil` 表示未注入 repository）。
+    public func makeQuickPresetsManager() -> QuickPresetsManagerModel? {
+        guard let quickPresetsRepository else { return nil }
+        let initialAccounts: [Account] = scope == .all
+            ? cashWallets.map(Account.cash) + bankAccounts.map(Account.bank) + creditCards.map(Account.creditCard)
+            : []
+        return QuickPresetsManagerModel(
+            repository: quickPresetsRepository,
+            accounts: accountRepository,
+            initialPresets: quickPresets,
+            initialAccounts: initialAccounts
+        ) { [weak self] updated in
+            self?.syncQuickPresets(updated)
+        }
+    }
+
     @ObservationIgnored private let accountRepository: any AccountRepository
     @ObservationIgnored private let transactionRepository: any TransactionRepository
     @ObservationIgnored private let statisticsRepository: any StatisticsRepository
     @ObservationIgnored private let goalRepository: any SavingsGoalRepository
     @ObservationIgnored private let forecastRepository: (any ForecastRepository)?
+    @ObservationIgnored private let quickPresetsRepository: (any QuickEntryPresetRepository)?
     @ObservationIgnored private let context: SessionContext
     public var dataVersion: DataVersion { context.dataVersion }
     @ObservationIgnored private let permissions: PermissionsModel?
@@ -90,6 +148,7 @@ public final class OverviewModel {
     var today: () -> CalendarDay { context.today }
     var locale: Locale { context.locale }
     @ObservationIgnored private var freshness = LoadFreshness<ViewScope>()
+    @ObservationIgnored private var hasLoadedQuickPresets = false
 
     /// 畫面的 `.task(id:)` 與 `refreshIfStale()` 共用的重載鍵:檢視範圍或資料版本變了就要重載。
     public var reloadKey: ReloadKey<ViewScope> { ReloadKey(scope: scope, version: dataVersion.value) }
@@ -102,6 +161,7 @@ public final class OverviewModel {
         statistics: any StatisticsRepository,
         goals: any SavingsGoalRepository,
         forecast: (any ForecastRepository)? = nil,
+        quickPresets: (any QuickEntryPresetRepository)? = nil,
         permissions: PermissionsModel? = nil,
         context: SessionContext
     ) {
@@ -110,6 +170,7 @@ public final class OverviewModel {
         statisticsRepository = statistics
         goalRepository = goals
         forecastRepository = forecast
+        quickPresetsRepository = quickPresets
         self.context = context
         self.permissions = permissions
         scope = ScopeMemory<ViewScope>(defaults: context.defaults, key: "overview.scope").load()
@@ -122,6 +183,7 @@ public final class OverviewModel {
         statistics: any StatisticsRepository,
         goals: any SavingsGoalRepository,
         forecast: (any ForecastRepository)? = nil,
+        quickPresets: (any QuickEntryPresetRepository)? = nil,
         dataVersion: DataVersion,
         permissions: PermissionsModel? = nil,
         defaults: UserDefaults,
@@ -130,6 +192,7 @@ public final class OverviewModel {
     ) {
         self.init(
             accounts: accounts, transactions: transactions, statistics: statistics, goals: goals, forecast: forecast,
+            quickPresets: quickPresets,
             permissions: permissions,
             context: SessionContext(dataVersion: dataVersion, defaults: defaults, locale: locale, today: today)
         )
@@ -232,12 +295,17 @@ public final class OverviewModel {
             // 預算上游 ADR 0046 起分公帳與私帳兩層、隨視角變動，每次都抓(#373)。
             let keepsScopeInvariant = phase == .loaded && freshness.version == key.version
             async let budgets = statisticsRepository.budgets(month: month, scope: scope)
-            // 以下是額外的資料來源(走勢圖、功能入口的關鍵數字):失敗不能讓整個總覽失敗，所以不 throw，失敗就是那一項沒有值。
+            // 以下是額外的資料來源(走勢圖、功能入口的關鍵數字、常用記帳選項):失敗不能讓整個總覽失敗，所以不 throw，失敗就是那一項沒有值。
             async let forecast = Self.fetchForecast(forecastRepository, scope: scope)
             let previousGoals = goals
             async let goals = keepsScopeInvariant && previousGoals != nil ? previousGoals : try? await goalRepository.goals()
+            let previousQuickPresets = quickPresets
+            let reuseQuickPresets = keepsScopeInvariant && hasLoadedQuickPresets
+            async let fetchedQuickPresets: [QuickEntryPreset]? = reuseQuickPresets
+                ? previousQuickPresets
+                : Self.fetchQuickPresets(quickPresetsRepository)
             let (loadedSummary, loadedAccounts, loadedSummaries, loadedBudgets) = try await (summary, accounts, summaries, budgets)
-            let (loadedForecast, loadedGoals) = await (forecast, goals)
+            let (loadedForecast, loadedGoals, loadedQuickPresets) = await (forecast, goals, fetchedQuickPresets)
             // 被取消(換了視角)或已經過期的結果不套用。
             guard !Task.isCancelled, scope == self.scope else { return }
             self.summary = loadedSummary
@@ -251,6 +319,10 @@ public final class OverviewModel {
             budgetSummary = loadedBudgets.summary
             self.goals = loadedGoals
             self.forecast = loadedForecast
+            if let loadedQuickPresets {
+                quickPresets = loadedQuickPresets
+                hasLoadedQuickPresets = true
+            }
             freshness.markLoaded(key)
             phase = .loaded
         } catch {
@@ -264,6 +336,12 @@ public final class OverviewModel {
     private static func fetchForecast(_ repository: (any ForecastRepository)?, scope: ViewScope) async -> CashFlowForecast? {
         guard let repository else { return nil }
         return try? await repository.forecast(scope: scope)
+    }
+
+    /// 載入常用記帳選項：失敗回 `nil`，不影響總覽其他區塊，下次載入時可再重試。
+    private static func fetchQuickPresets(_ repository: (any QuickEntryPresetRepository)?) async -> [QuickEntryPreset]? {
+        guard let repository else { return nil }
+        return try? await repository.presets()
     }
 
     /// 資料版本或視角在上一次載入之後改變過，才重新載入;從首頁 push 的畫面(週期收支等)返回時沒變就不重抓。
