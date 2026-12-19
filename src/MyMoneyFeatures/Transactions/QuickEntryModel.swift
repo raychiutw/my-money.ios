@@ -107,6 +107,8 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
     public var isStructureLocked: Bool { false }
     public var lockedNotice: String? { nil }
     public var lockedAccountName: String? { nil }
+    /// 新增模式本身已在建立新收支，表單底部不顯示「複製為新收支」。
+    public var canDuplicate: Bool { false }
 
     /// 使用者這次打開之後手動選過分類:鎖定，之後不論備註怎麼改，都不再覆蓋他的選擇。
     public private(set) var isCategoryChosen = false
@@ -130,7 +132,9 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
     public package(set) var isSaving = false
 
     public var categories: [TransactionCategory] {
-        type == .expense ? TransactionCategory.expenseCategories : TransactionCategory.incomeCategories
+        let fixed = type == .expense ? TransactionCategory.expenseCategories : TransactionCategory.incomeCategories
+        // 複製舊資料或機器人記帳的清單外分類時，保留該分類可選。
+        return fixed.contains(category) ? fixed : fixed + [category]
     }
 
     @ObservationIgnored private let transactions: any TransactionRepository
@@ -229,6 +233,25 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
             activeQuickPresetID: preset.id,
             shouldFocusAmount: validAmount == nil
         ))
+    }
+
+    /// 以既有的收支明細複製為新收支草稿並啟動新增模式（上游 `20285f4`）。
+    /// 排除 4 種系統分類；不可複製時回傳 `false` 且不改動表單。
+    @discardableResult
+    public func prepareDuplicate(_ transaction: Transaction) -> Bool {
+        guard transaction.canDuplicate else { return false }
+        preparePrefill(QuickEntryPrefill(
+            type: transaction.type,
+            category: transaction.category,
+            isShared: transaction.isShared,
+            amountText: "\(transaction.amount.amount)",
+            note: transaction.note,
+            date: today(),
+            accountID: transaction.accountID,
+            activeQuickPresetID: nil,
+            shouldFocusAmount: false
+        ))
+        return true
     }
 
     /// 載入資產帳戶(表單出現時呼叫，可以重複呼叫);已選的帳戶不在可選清單裡了才清掉。不預選任何帳戶。

@@ -33,6 +33,8 @@ public protocol TransactionForm: AnyObject, Observable {
     var isStructureLocked: Bool { get }
     var lockedNotice: String? { get }
     var lockedAccountName: String? { get }
+    /// 編輯模式且原交易可複製時為 `true`，於表單底部顯示「複製為新收支」（上游 `20285f4`）。
+    var canDuplicate: Bool { get }
     func prepare() async
     /// 開始新的一筆:記一筆清空帳戶、重設分類鎖定;編輯什麼都不做。只在 sheet 打開時呼叫一次。
     func startNewEntry()
@@ -64,6 +66,8 @@ extension TransactionEditorModel: TransactionForm {}
 /// 交易記錄的表單 sheet。「記一筆」的 model 每個 session 一份，下一筆會沿用上一筆的類型、分類、帳戶和公私帳。
 struct TransactionFormView<Model: TransactionForm>: View {
     @Bindable var model: Model
+    /// 編輯模式點擊「複製為新收支」時呼叫：由外層關閉編輯 sheet 後改以預填草稿開啟新增表單。
+    var onDuplicate: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: Field?
     /// 這次打開有沒有開始過新的一筆:`.task` 在從帳戶清單頁返回時會再跑，重設只能做一次。
@@ -255,6 +259,21 @@ struct TransactionFormView<Model: TransactionForm>: View {
                         Toggle("同時存為常用記帳選項", isOn: $model.saveAsQuickPreset)
                             .tint(Color.ciFill)
                             .accessibilityIdentifier("quickEntry.saveAsQuickPreset")
+                    }
+                }
+
+                // 複製為新收支（僅編輯模式且原交易非系統分類時顯示，上游 `20285f4`）。
+                if model.canDuplicate, let onDuplicate {
+                    Section {
+                        Button {
+                            onDuplicate()
+                            dismiss()
+                        } label: {
+                            Label("複製為新收支", systemImage: "doc.on.doc")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .disabled(model.isSaving)
+                        .accessibilityIdentifier("transactionForm.duplicate")
                     }
                 }
             }

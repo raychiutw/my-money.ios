@@ -407,6 +407,11 @@ public final class TransactionsModel: Alerting {
         permissions?.current.canModify(transaction) ?? true
     }
 
+    /// 列右上角是否顯示「⋯」選單：可編輯刪除或可複製為新收支時顯示（上游 `20285f4`）。
+    public func hasRowMenu(for transaction: Transaction) -> Bool {
+        canModify(transaction) || transaction.canDuplicate
+    }
+
     /// 點不開的列為什麼不能編輯(點一下跳出的說明);可以改的是 `nil`。
     public func lockReason(for transaction: Transaction) -> String? {
         if canModify(transaction) { return nil }

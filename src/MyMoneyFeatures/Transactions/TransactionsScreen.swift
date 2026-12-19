@@ -12,6 +12,7 @@ struct TransactionsScreen: View {
     let quickEntry: QuickEntryModel
     @State private var isEntryPresented = false
     @State private var editor: EditorSheet?
+    @State private var pendingDuplicate: MyMoneyDomain.Transaction?
     @State private var pendingDeletion: MyMoneyDomain.Transaction?
     /// 點了點不開的列:跳出簡短說明(#146)。
     @State private var explained: MyMoneyDomain.Transaction?
@@ -65,8 +66,15 @@ struct TransactionsScreen: View {
                 .sheet(isPresented: $isEntryPresented) {
                     TransactionFormView(model: quickEntry)
                 }
-                .sheet(item: $editor) { sheet in
-                    TransactionFormView(model: sheet.model)
+                .sheet(item: $editor, onDismiss: {
+                    if let transaction = pendingDuplicate {
+                        pendingDuplicate = nil
+                        duplicate(transaction)
+                    }
+                }) { sheet in
+                    TransactionFormView(model: sheet.model) {
+                        pendingDuplicate = sheet.transaction
+                    }
                 }
                 .alert(
                     "刪除\(Terms.transactions)",
@@ -102,6 +110,7 @@ struct TransactionsScreen: View {
     /// 編輯 sheet 需要 `Identifiable`。
     private struct EditorSheet: Identifiable {
         let id = UUID()
+        let transaction: MyMoneyDomain.Transaction
         let model: TransactionEditorModel
     }
 
@@ -211,20 +220,28 @@ struct TransactionsScreen: View {
         }
     }
 
-    /// 點一下編輯;往左滑刪除(刪除前一律確認);右側 ⋯ 是編輯與刪除。系統紀錄與沒有權限的他人交易(#133)點不開。
+    /// 點一下編輯;往左滑刪除(刪除前一律確認);右側 ⋯ 是編輯、複製為新收支與刪除。系統紀錄與沒有權限的他人交易(#133)點不開。
     private func openEditor(_ transaction: MyMoneyDomain.Transaction) {
         if let editorModel = model.makeEditor(for: transaction) {
-            editor = EditorSheet(model: editorModel)
+            editor = EditorSheet(transaction: transaction, model: editorModel)
         }
+    }
+
+    /// 複製既有收支為新收支（上游 `20285f4`）：預填草稿並開啟記一筆 sheet。
+    private func duplicate(_ transaction: MyMoneyDomain.Transaction) {
+        guard quickEntry.prepareDuplicate(transaction) else { return }
+        isEntryPresented = true
     }
 
     @ViewBuilder
     private func row(_ transaction: MyMoneyDomain.Transaction) -> some View {
-        if model.canModify(transaction) {
+        let canModify = model.canModify(transaction)
+        let hasMenu = model.hasRowMenu(for: transaction)
+        if canModify {
             Button {
                 openEditor(transaction)
             } label: {
-                TransactionRow(content: model.content(of: transaction))
+                TransactionRow(content: model.content(of: transaction), hasMenu: hasMenu)
             }
             .tint(.primary)
             // ⋯ 蓋在第一排右邊,跟金額同一個右欄、右緣對齊(#288)。
@@ -233,10 +250,29 @@ struct TransactionsScreen: View {
                 alignment: .topTrailing, glyphAtTrailingEdge: true
             ) {
                 Button("編輯", systemImage: "pencil") { openEditor(transaction) }
+                if transaction.canDuplicate {
+                    Button("複製為新收支", systemImage: "doc.on.doc") { duplicate(transaction) }
+                }
                 Button("刪除", systemImage: "trash", role: .destructive) { pendingDeletion = transaction }
             }
             .swipeActions {
                 DestructiveSwipeButton { pendingDeletion = transaction }
+            }
+        } else if hasMenu {
+            // 不可編輯但可複製（例如他人記的家庭公帳）：整列點擊維持顯示無法編輯說明，右上角 ⋯ 僅提供「複製為新收支」。
+            Button {
+                explained = transaction
+            } label: {
+                TransactionRow(
+                    content: model.content(of: transaction), lockHint: model.lockHint(for: transaction), hasMenu: true
+                )
+            }
+            .tint(.primary)
+            .overlayMoreMenu(
+                label: "\(model.content(of: transaction).title)的更多動作", identifier: "transactions.more.\(transaction.id.rawValue)",
+                alignment: .topTrailing, glyphAtTrailingEdge: true
+            ) {
+                Button("複製為新收支", systemImage: "doc.on.doc") { duplicate(transaction) }
             }
         } else {
             // 列上沒有鎖定標記(#145);點一下跳出簡短說明(#146)。沒有左滑刪除與 ⋯ 選單。點不開，所以標題不截斷。

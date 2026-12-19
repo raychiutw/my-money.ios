@@ -177,6 +177,11 @@ public struct Transaction: Hashable, Sendable, Identifiable {
     public var isSystemRecord: Bool {
         TransactionCategory.systemCategories.contains(category)
     }
+
+    /// 可否「複製為新收支」(上游 `20285f4`):排除 4 種系統分類，與編輯權限獨立。
+    public var canDuplicate: Bool {
+        !isSystemRecord
+    }
 }
 
 /// 記一筆時送出的內容。

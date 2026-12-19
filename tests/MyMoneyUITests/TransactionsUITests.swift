@@ -913,6 +913,57 @@ final class TransactionsUITests: XCTestCase {
         XCTAssertTrue(added.waitForExistence(timeout: 5), "記一筆後列表上沒有交通的支出 88 元")
     }
 
+    /// 複製為新收支雙入口（上游 `20285f4`、#403）：
+    /// 1) 列表列選單「⋯ → 複製為新收支」預填新增表單；無權編輯的他人家庭公帳列選單仍只顯示「複製為新收支」；
+    /// 2) 編輯表單底部「複製為新收支」關閉編輯並以預填草稿開啟記一筆；系統紀錄不顯示此入口。
+    @MainActor
+    func testDuplicateTransactionFromRowMenuAndEditor() throws {
+        let app = XCUIApplication.launchUITesting(
+            flags: ["-uiTestingJoinedHousehold", "-uiTestingFamilyEntries", "-uiTestingMemberRole"],
+            signedIn: true
+        )
+        app.tabBars.buttons["記帳"].tap()
+
+        // 1) 一般成員看他人記的家庭公帳（family-short）：列選單僅提供「複製為新收支」，點了以預填開啟記一筆。
+        let familyMore = app.buttons["transactions.more.family-short"]
+        XCTAssertTrue(ScrollSupport.revealFully(familyMore, in: app), "他人家庭公帳的列應顯示 ⋯ 選單")
+        familyMore.tap()
+        XCTAssertTrue(app.buttons["複製為新收支"].waitForExistence(timeout: 3), "他人家庭公帳的列選單缺少「複製為新收支」")
+        XCTAssertFalse(app.buttons["編輯"].exists, "無權編輯的他人家庭公帳不該出現「編輯」")
+        XCTAssertFalse(app.buttons["刪除"].exists, "無權編輯的他人家庭公帳不該出現「刪除」")
+        app.buttons["複製為新收支"].tap()
+
+        XCTAssertTrue(app.navigationBars["記一筆"].waitForExistence(timeout: 3), "點複製為新收支沒有開啟新增表單")
+        XCTAssertEqual(app.textFields["quickEntry.amount"].value as? String, "85")
+        XCTAssertEqual(app.textFields["quickEntry.note"].value as? String, "晚餐-水煎包")
+        app.buttons["關閉"].tap()
+        XCTAssertTrue(app.navigationBars["記一筆"].waitForNonExistence(timeout: 3))
+
+        // 2) 編輯一般交易（sample-headphones）：底部提供「複製為新收支」，點擊關閉編輯並開啟預填好的記一筆。
+        let headphones = element(in: app, labelContaining: "耳機")
+        XCTAssertTrue(ScrollSupport.revealFully(headphones, in: app), "找不到耳機這一列")
+        headphones.tap()
+        XCTAssertTrue(app.navigationBars["編輯收支明細"].waitForExistence(timeout: 3), "沒有打開編輯收支明細")
+        let duplicateButton = app.buttons["transactionForm.duplicate"]
+        app.revealInQuickEntry(duplicateButton)
+        XCTAssertTrue(duplicateButton.exists, "編輯一般收支明細底部沒有「複製為新收支」")
+        duplicateButton.tap()
+
+        XCTAssertTrue(app.navigationBars["記一筆"].waitForExistence(timeout: 5), "從編輯表單點複製沒有切換到記一筆")
+        XCTAssertEqual(app.textFields["quickEntry.amount"].value as? String, "880")
+        XCTAssertEqual(app.textFields["quickEntry.note"].value as? String, "耳機")
+        app.buttons["關閉"].tap()
+        XCTAssertTrue(app.navigationBars["記一筆"].waitForNonExistence(timeout: 3))
+
+        // 3) 系統紀錄（信用卡還款）：編輯表單底部不顯示「複製為新收支」。
+        let repayment = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "信用卡還款")).firstMatch
+        XCTAssertTrue(ScrollSupport.revealFully(repayment, in: app), "找不到信用卡還款這一列")
+        repayment.tap()
+        XCTAssertTrue(app.staticTexts["form.lockedNotice"].waitForExistence(timeout: 5), "沒有打開系統紀錄編輯表單")
+        XCTAssertFalse(app.buttons["transactionForm.duplicate"].exists, "系統紀錄不該顯示「複製為新收支」")
+        app.buttons["關閉"].tap()
+    }
+
     /// 篩選 sheet 是 medium 高度時，下半部的列還沒被建出來：捲到點得到為止再點。
     @MainActor
     private func tapRevealing(_ element: XCUIElement, in app: XCUIApplication) {
