@@ -35,6 +35,9 @@ public final class AccountsModel: Alerting {
     @ObservationIgnored private let permissions: PermissionsModel?
     /// 公帳範圍的待報銷橫幅用(上游 ADR 0015、#141);沒有就不顯示橫幅。
     @ObservationIgnored private let households: (any HouseholdRepository)?
+    /// 帳戶詳細頁內嵌「帳戶月度明細」用(上游 `b973da2`、#402)。
+    @ObservationIgnored private let transactions: (any TransactionRepository)?
+    @ObservationIgnored private let currentUser: UserID?
     private var defaults: UserDefaults { context.defaults }
 
     /// 骨架屏各區塊的張數(#204):上次載入完成時的張數(依範圍),第一次沒有記錄時現金 0、活存帳戶 1、信用卡 1。
@@ -69,11 +72,15 @@ public final class AccountsModel: Alerting {
 
     public init(
         repository: any AccountRepository,
+        transactions: (any TransactionRepository)? = nil,
+        currentUser: UserID? = nil,
         permissions: PermissionsModel? = nil,
         households: (any HouseholdRepository)? = nil,
         context: SessionContext
     ) {
         self.repository = repository
+        self.transactions = transactions
+        self.currentUser = currentUser ?? context.userID
         self.context = context
         self.permissions = permissions
         self.households = households
@@ -83,6 +90,8 @@ public final class AccountsModel: Alerting {
     /// 個別參數的寫法(測試與預覽用),轉成 `SessionContext`。
     public convenience init(
         repository: any AccountRepository,
+        transactions: (any TransactionRepository)? = nil,
+        currentUser: UserID? = nil,
         dataVersion: DataVersion,
         permissions: PermissionsModel? = nil,
         households: (any HouseholdRepository)? = nil,
@@ -90,7 +99,8 @@ public final class AccountsModel: Alerting {
         today: @escaping () -> CalendarDay = { CalendarDay.today() }
     ) {
         self.init(
-            repository: repository, permissions: permissions, households: households,
+            repository: repository, transactions: transactions, currentUser: currentUser,
+            permissions: permissions, households: households,
             context: SessionContext(dataVersion: dataVersion, defaults: defaults, today: today)
         )
     }
@@ -263,11 +273,15 @@ public final class AccountsModel: Alerting {
     }
 
     /// 現金與活存帳戶詳細頁(點列 push):跟帳戶頁同一個帳戶檢視範圍。
-    public func makeAccountDetail(for account: Account) -> AccountDetailModel {
+    public func makeAccountDetail(
+        for account: Account,
+        onOpenTransactions: (@MainActor () -> Void)? = nil
+    ) -> AccountDetailModel {
         let preview = if case .bank(let bank) = account { debitPreview(for: bank) } else { nil as BankDebitPreview? }
         return AccountDetailModel(
             account: account, debitPreview: preview, bankAccounts: bankAccounts, loadedVersion: freshness.version, scope: scope,
-            repository: repository, permissions: permissions, context: context
+            repository: repository, transactions: transactions, currentUser: currentUser,
+            permissions: permissions, context: context, onOpenTransactions: onOpenTransactions
         )
     }
 

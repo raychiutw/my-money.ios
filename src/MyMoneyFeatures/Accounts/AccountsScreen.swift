@@ -56,7 +56,11 @@ struct AccountsScreen: View {
                     if case .creditCard(let card) = account {
                         CreditCardDetailScreen(model: model.makeCardDetail(for: card))
                     } else {
-                        AccountDetailScreen(model: model.makeAccountDetail(for: account))
+                        AccountDetailScreen(
+                            model: model.makeAccountDetail(for: account) {
+                                showTab(.transactions)
+                            }
+                        )
                     }
                 }
                 .sheet(item: $editor) { sheet in
