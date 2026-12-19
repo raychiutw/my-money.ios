@@ -114,11 +114,21 @@ public final class HouseholdModel {
         advances.first { $0.memberID == memberID }
     }
 
-    /// 有待報銷才能從共同基金撥款報銷(web 的 `b1382f4`:收款帳戶改用代墊統計附的可收款帳戶);
-    /// 上游 ADR 0013(#48):家庭管理員可以替任何成員撥款，一般成員只能對自己的代墊款撥款，後端對其他人回 403，
-    /// 所以他人的卡片不顯示入口。不知道登入的是誰時，一般成員一律沒有入口。
+    /// 只要有待報銷明細即可進入雙向報銷沖帳(上游 `0a696ff`:正淨額報銷沖帳、負淨額繳回共同基金、零淨額結清沖帳);
+    /// 上游 ADR 0013(#48):家庭管理員可以操作任何成員，一般成員只能操作自己，不知道登入的是誰時一般成員一律沒有入口。
     public func canReimburse(_ advance: HouseholdAdvance) -> Bool {
-        !advance.isSettled && (household?.myRole == .admin || advance.memberID == currentUser)
+        !advance.advanceItems.isEmpty && (household?.myRole == .admin || advance.memberID == currentUser)
+    }
+
+    /// 成員選單的雙向沖帳入口文案(上游 `0a696ff`):依待報銷淨額正負動態顯示「報銷沖帳」「繳回共同基金」「結清沖帳」。
+    public func reimburseActionTitle(for advance: HouseholdAdvance) -> String {
+        if advance.pendingReimbursement > .zero {
+            Terms.reimburse
+        } else if advance.pendingReimbursement < .zero {
+            "繳回共同基金"
+        } else {
+            "結清沖帳"
+        }
     }
 
     /// 待報銷是負的:公帳退款比待報銷的支出多，叫「公帳待抵扣」(上游 ADR 0029);這時不能撥款報銷。
@@ -132,13 +142,16 @@ public final class HouseholdModel {
     /// 信用卡扣款的代墊明細標示出帳狀態(上游 ADR 0029):未出帳、已出帳、延至下期;現金與活存帳戶墊付的沒有。
     public func billingText(of item: AdvanceItem) -> String? { item.billingText }
 
-    /// 已結清的明細怎麼結清的:共同基金撥款結清寫那一次撥款的日期與金額，已額外處理另寫;對不到撥款時只寫「已報銷」。
+    /// 已結清的明細怎麼結清的:共同基金撥款結清寫撥款日期與金額，繳回共同基金寫繳回日期與金額，已額外處理另寫;對不到沖帳紀錄時只寫「已報銷」。
     public func settlementText(of settled: SettledAdvanceItem, in advance: HouseholdAdvance) -> String {
         switch settled.settlement {
         case .handledSeparately:
             Terms.handledSeparately
         case .reimbursed:
-            advance.reimbursementItem(settling: settled).map { "\(dateText($0.date))撥款 \($0.amount.formatted()) 結清" } ?? "已報銷"
+            advance.reimbursementItem(settling: settled).map { item in
+                let verb = item.direction == .return ? "繳回" : "撥款"
+                return "\(dateText(item.date))\(verb) \(item.amount.formatted()) 結清"
+            } ?? "已報銷"
         }
     }
 
@@ -162,7 +175,9 @@ public final class HouseholdModel {
     public func makeReimbursementEditor(for item: ReimbursementItem, in advance: HouseholdAdvance) -> ReimbursementEditModel? {
         guard canModifyReimbursement(in: advance), let accountID = item.accountID else { return nil }
         return ReimbursementEditModel(item: item, memberName: advance.memberName) { [weak self, repository] amount, date, note in
-            try await repository.updateReimbursement(item.id, accountID: accountID, amount: amount, date: date, note: note)
+            try await repository.updateReimbursement(
+                item.id, accountID: accountID, amount: amount, date: date, note: note, direction: item.direction
+            )
             self?.dataVersion.bump()
             await self?.load()
         }
@@ -209,9 +224,9 @@ public final class HouseholdModel {
 
     public func makeReimbursement(for advance: HouseholdAdvance) -> ReimbursementModel {
         ReimbursementModel(
-            advance: advance, households: repository, accounts: accounts, dataVersion: dataVersion, locale: locale,
-            fundMemory: context.accountMemory(.reimbursementFund), receivingMemory: context.accountMemory(.reimbursementReceiving),
-            today: today
+            advance: advance, households: repository, accounts: accounts, currentUser: currentUser, dataVersion: dataVersion,
+            locale: locale, fundMemory: context.accountMemory(.reimbursementFund),
+            receivingMemory: context.accountMemory(.reimbursementReceiving), today: today
         )
     }
 
