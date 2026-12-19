@@ -34,6 +34,38 @@ struct AccountSecurityTranslationTests {
         ])
     }
 
+    @Test("登入工作階段含第三方 MCP OAuth 欄位:client_name、scope 拆陣列、is_third_party")
+    func loginSessionsWithThirdPartyFields() async throws {
+        try stub.reply(status: 200, fixture: "auth-sessions-third-party.json")
+
+        let sessions = try await repository.loginSessions()
+
+        #expect(sessions == [
+            LoginSession(
+                id: LoginSessionID("8f1c9a20-1b2c-4d3e-9f01-23456789abcd"),
+                client: "https://claude.ai/oauth/client.json",
+                clientName: "Claude",
+                scopes: ["read", "transactions:write"],
+                isThirdParty: true,
+                deviceName: "Claude",
+                createdAt: Date(timeIntervalSince1970: 1_797_642_100),
+                lastUsedAt: Date(timeIntervalSince1970: 1_797_642_200),
+                isCurrent: false
+            ),
+            LoginSession(
+                id: LoginSessionID("fb4982ae-5d64-4f81-81de-c23c418658b2"),
+                client: "ios",
+                clientName: nil,
+                scopes: ["full"],
+                isThirdParty: false,
+                deviceName: "iPhone · My Money App",
+                createdAt: Date(timeIntervalSince1970: 1_794_716_050),
+                lastUsedAt: Date(timeIntervalSince1970: 1_794_716_050),
+                isCurrent: true
+            ),
+        ])
+    }
+
     @Test("登出單一裝置:DELETE /auth/sessions/:id")
     func signOutOne() async throws {
         try stub.reply(status: 200, fixture: "auth-session-delete.json")
@@ -65,7 +97,7 @@ struct AccountSecurityTranslationTests {
         ]))
     }
 
-    @Test("修改密碼:POST /auth/password {current_password, new_password},回傳後端的成功訊息")
+    @Test("修改密碼:POST /auth/password {current_password, new_password, revoke_access_tokens},回傳後端的成功訊息")
     func changePassword() async throws {
         try stub.reply(status: 200, fixture: "auth-password-changed.json")
 
@@ -75,9 +107,22 @@ struct AccountSecurityTranslationTests {
         #expect(request.httpMethod == "POST")
         #expect(request.url == stub.baseURL.appending(path: "auth/password"))
         let body = try #require(request.httpBody)
-        let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
-        #expect(json == ["current_password": "old-secret", "new_password": "new-secret"])
+        let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(json["current_password"] as? String == "old-secret")
+        #expect(json["new_password"] as? String == "new-secret")
+        #expect(json["revoke_access_tokens"] as? Bool == false)
         #expect(message == "密碼已更新，其他裝置已登出")
+    }
+
+    @Test("修改密碼同時撤銷個人存取權杖:送出 revoke_access_tokens: true")
+    func changePasswordRevokingAccessTokens() async throws {
+        try stub.reply(status: 200, fixture: "auth-password-changed.json")
+
+        _ = try await repository.changePassword(current: "old-secret", new: "new-secret", revokeAccessTokens: true)
+
+        let body = try #require(stub.requests.first?.httpBody)
+        let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(json["revoke_access_tokens"] as? Bool == true)
     }
 
     @Test("目前密碼錯誤:沒有 WWW-Authenticate 的 401 照顯示後端訊息,不登出")

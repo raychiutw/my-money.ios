@@ -9,7 +9,7 @@ public actor InMemoryAccountSecurityRepository: AccountSecurityRepository {
 
     public private(set) var signedOutIDs: [LoginSessionID] = []
     public private(set) var signedOutOthersCount = 0
-    public private(set) var passwordChanges: [(current: String, new: String)] = []
+    public private(set) var passwordChanges: [(current: String, new: String, revokeAccessTokens: Bool)] = []
 
     /// - Parameter failure: 給了就讓每個請求都失敗(後端拒絕)。
     /// - Parameter gate: 給了就在修改密碼回應前停住,直到測試放行。
@@ -38,9 +38,23 @@ public actor InMemoryAccountSecurityRepository: AccountSecurityRepository {
         isCurrent: false
     )
 
+    /// 透過 MCP OAuth 授權的第三方應用程式。
+    public static let claudeDesktop = LoginSession(
+        id: LoginSessionID("sample-claude"),
+        client: "https://claude.ai/oauth/client.json",
+        clientName: "Claude",
+        scopes: ["read", "transactions:write"],
+        isThirdParty: true,
+        deviceName: "Claude",
+        createdAt: Date(timeIntervalSince1970: 1_794_500_000),
+        lastUsedAt: Date(timeIntervalSince1970: 1_794_790_000),
+        isCurrent: false
+    )
+
     /// 這支 iPhone 與一台 web(web 最近使用,排在前面,跟後端一樣依最後使用時間排序)。
-    public static func sample(gate: Gate? = nil) -> InMemoryAccountSecurityRepository {
-        InMemoryAccountSecurityRepository(sessions: [webBrowser, thisPhone], gate: gate)
+    public static func sample(includeThirdParty: Bool = false, gate: Gate? = nil) -> InMemoryAccountSecurityRepository {
+        let sessions = includeThirdParty ? [webBrowser, claudeDesktop, thisPhone] : [webBrowser, thisPhone]
+        return InMemoryAccountSecurityRepository(sessions: sessions, gate: gate)
     }
 
     public func loginSessions() async throws -> [LoginSession] {
@@ -60,11 +74,14 @@ public actor InMemoryAccountSecurityRepository: AccountSecurityRepository {
         stored.removeAll { !$0.isCurrent }
     }
 
-    public func changePassword(current: String, new: String) async throws -> String {
+    public func changePassword(current: String, new: String, revokeAccessTokens: Bool) async throws -> String {
         await gate?.pass()
         if let failure { throw failure }
-        passwordChanges.append((current, new))
+        passwordChanges.append((current, new, revokeAccessTokens))
         stored.removeAll { !$0.isCurrent }
+        if revokeAccessTokens {
+            return "密碼已更新，其他裝置已登出，並已撤銷 0 張個人存取權杖"
+        }
         return "密碼已更新，其他裝置已登出"
     }
 }

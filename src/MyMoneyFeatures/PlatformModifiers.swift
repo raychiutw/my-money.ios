@@ -117,6 +117,22 @@ func copyToPasteboard(_ text: String) {
     #endif
 }
 
+/// 複製敏感文字(例如個人存取權杖明文)到本機剪貼簿,不經通用剪貼簿同步且 5 分鐘後自動過期(#404)。
+@MainActor
+func copySensitiveToPasteboard(_ text: String, expiresAfter: TimeInterval = 5 * 60) {
+    #if os(iOS)
+    UIPasteboard.general.setItems(
+        [[UIPasteboard.typeAutomatic: text]],
+        options: [
+            .localOnly: true,
+            .expirationDate: Date().addingTimeInterval(expiresAfter),
+        ]
+    )
+    #else
+    copyToPasteboard(text)
+    #endif
+}
+
 #if os(iOS)
 /// `keyboardDismissal` 的實作:「完成」鈕在 iOS 26 是浮在鍵盤上方的玻璃圓鈕,系統把焦點欄位捲到鍵盤上緣就停,
 /// 欄位的下半部被這顆鈕(或整個欄位被鍵盤)蓋住。有焦點(鍵盤出現)時,在底部多留一段鈕的高度,捲動才會把欄位捲到鈕的上面。
