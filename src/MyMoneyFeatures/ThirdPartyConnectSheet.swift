@@ -9,19 +9,27 @@ struct ThirdPartyConnectSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        Group {
             if let created = model.createdToken {
-                PATCreatedView(model: model, created: created) { revokedOriginal in
-                    onFinished(revokedOriginal)
-                    dismiss()
-                }
-            } else if model.recreatingToken != nil {
-                PATSetupView(model: model, showsCloseButton: true) {
-                    dismiss()
+                // 獨立 NavigationStack 確保從 ConnectMethodView 推入的 PATSetupView 被完整取代，
+                // 不會殘留在原 NavigationStack 頂端遮住完成頁。
+                NavigationStack {
+                    PATCreatedView(model: model, created: created) { revokedOriginal in
+                        onFinished(revokedOriginal)
+                        dismiss()
+                    }
                 }
             } else {
-                ConnectMethodView(model: model) {
-                    dismiss()
+                NavigationStack {
+                    if model.recreatingToken != nil {
+                        PATSetupView(model: model, showsCloseButton: true) {
+                            dismiss()
+                        }
+                    } else {
+                        ConnectMethodView(model: model) {
+                            dismiss()
+                        }
+                    }
                 }
             }
         }

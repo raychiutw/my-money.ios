@@ -16,8 +16,8 @@ final class RecurringPresetUITests: XCTestCase {
         let amount = app.textFields["quickEntry.amount"]
         XCTAssertTrue(amount.waitForExistence(timeout: 3), "沒有打開記一筆")
         let preset = app.buttons["quickEntry.recurringPreset"]
-        XCTAssertTrue(preset.waitForExistence(timeout: 3), "記一筆沒有「帶入週期支出項目」選單")
         app.revealInQuickEntry(preset)
+        XCTAssertTrue(preset.waitForExistence(timeout: 3), "記一筆沒有「帶入週期支出項目」選單")
         preset.tap()
         let rent = app.buttons["[公帳] 房租 ($12,000)"]
         XCTAssertTrue(rent.waitForExistence(timeout: 3), "選單裡沒有「[公帳] 房租 ($12,000)」")
