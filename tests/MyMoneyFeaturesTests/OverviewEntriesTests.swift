@@ -84,7 +84,7 @@ struct OverviewEntriesTests {
 
     // MARK: 數字磚的兩行明細
 
-    @Test("可支配現金的組成照後端：有預留金帳戶與剩餘預算時多列這兩項(扣掉的項目都列出來，主數字才對得上)")
+    @Test("可支配現金的組成照後端：有預留金帳戶、不足平攤與剩餘預算時多列這些項目(扣掉的項目都列出來，主數字才對得上)")
     func disposableCompositionWithReserveAndBudget() async throws {
         var sources = sources()
         sources.accounts = InMemoryAccountRepository(
@@ -92,29 +92,30 @@ struct OverviewEntriesTests {
             summary: BalanceSummary(
                 cashTotal: Money(1500), bankBalanceTotal: Money(50000), mainBankBalanceTotal: Money(42000), reserveBalanceTotal: Money(8000),
                 billedDebtTotal: Money(20000), unbilledDebtTotal: Money(8500), availableBalance: Money(23000),
-                monthlyAmortization: Money(14000), recurringReserveThisMonth: Money(9000), monthlySavingsReserve: Money(5200),
-                monthlyBudget: Money(10000), monthSpent: Money(7000), remainingBudget: Money(3000), disposableCash: Money(-2200)
+                monthlyAmortization: Money(14000), baseRecurringReserveThisMonth: Money(9000), catchupMonthlyAdd: Money(3500),
+                recurringReserveThisMonth: Money(12500), monthlySavingsReserve: Money(5200),
+                monthlyBudget: Money(10000), monthSpent: Money(7000), remainingBudget: Money(3000), disposableCash: Money(-5700)
             )
         )
         let overview = await loaded(sources)
 
         let tile = try #require(overview.summaryTiles.first)
-        #expect(tile.details == ["預留金 $8,000", "週期待預留 $9,000", "目標預留 $5,200", "預算剩餘 $3,000"])
-        #expect(tile.spokenDetails == "預留金帳戶 8,000 元，週期支出本月待預留 9,000 元，儲蓄目標每月預留 5,200 元，本月剩餘預算 3,000 元")
+        #expect(tile.details == ["預留金 $8,000", "本月預留 $9,000", "不足平攤 $3,500", "目標預留 $5,200", "預算剩餘 $3,000"])
+        #expect(tile.spokenDetails == "預留金帳戶 8,000 元，週期支出本月預留 9,000 元，不足平攤 3,500 元，儲蓄目標每月預留 5,200 元，本月剩餘預算 3,000 元")
     }
 
-    @Test("可支配現金:週期待預留與目標預留(上游 ADR 0046～0048 的組成);當月淨收支:收入與支出;信用卡待繳:張數與最近的繳款日")
+    @Test("可支配現金:本月預留與目標預留(不足平攤為 0 時不列);當月淨收支:收入與支出;信用卡待繳:張數與最近的繳款日")
     func tileDetails() async {
         let overview = await loaded()
 
         let tiles = overview.summaryTiles
         #expect(tiles.map(\.details) == [
-            ["週期待預留 $14,000", "目標預留 $5,200"],
+            ["本月預留 $14,000", "目標預留 $5,200"],
             ["收入 +$45,000", "支出 −$1,250"],
             ["2 張卡", "最近 5 日繳"],
         ])
         #expect(tiles.map(\.spokenDetails) == [
-            "週期支出本月待預留 14,000 元，儲蓄目標每月預留 5,200 元",
+            "週期支出本月預留 14,000 元，儲蓄目標每月預留 5,200 元",
             "收入 45,000 元，支出 1,250 元",
             "2 張信用卡，最近 5 日繳款",
         ])

@@ -658,7 +658,7 @@ struct AccountsTranslationTests {
         ))
     }
 
-    @Test("GET /accounts/balance 的新組成(上游 ADR 0046～0048):預留金、本月待預留週期支出、本月預算與剩餘預算")
+    @Test("GET /accounts/balance 的新組成(上游 ADR 0046～0048、38216c8):預留金、本月預留、不足平攤、本月預算與剩餘預算")
     func balanceSummaryDecodesDisposableComposition() async throws {
         try stub.reply(status: 200, fixture: "accounts-balance-reserve-all.json")
 
@@ -668,6 +668,8 @@ struct AccountsTranslationTests {
         #expect(summary.mainBankBalanceTotal == Money(101200))
         #expect(summary.reserveBalanceTotal == .zero)
         #expect(summary.monthlyAmortization == Money(14000))
+        #expect(summary.baseRecurringReserveThisMonth == Money(14000))
+        #expect(summary.catchupMonthlyAdd == Money(10000))
         #expect(summary.recurringReserveThisMonth == Money(24000))
         #expect(summary.monthlySavingsReserve == Money(5000))
         #expect(summary.monthlyBudget == Money(1100))
@@ -677,7 +679,7 @@ struct AccountsTranslationTests {
         #expect(summary.disposableCash == Money(43470), "73,570 − 0 − 24,000 − 5,000 − 1,100,後端算好")
     }
 
-    @Test("舊的回應沒有新組成的欄位：沒有預留金與預算，本月待預留就是每月平均")
+    @Test("舊的回應沒有新組成的欄位：沒有預留金與預算，本月預留就是每月平均、不足平攤為 0")
     func balanceSummaryLegacyComposition() async throws {
         try stub.reply(status: 200, fixture: "accounts-balance-with-cash.json")
 
@@ -685,6 +687,8 @@ struct AccountsTranslationTests {
 
         #expect(summary.reserveBalanceTotal == .zero)
         #expect(summary.mainBankBalanceTotal == summary.bankBalanceTotal)
+        #expect(summary.baseRecurringReserveThisMonth == summary.monthlyAmortization)
+        #expect(summary.catchupMonthlyAdd == .zero)
         #expect(summary.recurringReserveThisMonth == summary.monthlyAmortization)
         #expect(summary.remainingBudget == .zero)
     }

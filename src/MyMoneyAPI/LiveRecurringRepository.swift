@@ -24,28 +24,11 @@ public struct LiveRecurringRepository: RecurringRepository {
         return dto.amortization
     }
 
-    /// 標記用 `POST /recurring/:id/settle`。取消對每月、每週項目在 prod 一律回 500(上游用 `LIKE` 刪除，樣式超過 D1 的
-    /// 50 bytes 上限,onion523/my-money#259),所以改用預測的單筆已繳(`POST /forecast/settle`)逐一取消:
-    /// 月份 key `recurring:<id>:<YYYY-MM>`,加上當月扣款日 key `recurring:<id>:<YYYY-MM-DD>`(扣款日超過月底取月底);
-    /// 每週項目是本月每一個那個星期幾的日期 key(預測頁可以逐週勾)。見 parity 第 120 項。
+    /// 標記或取消這一項在這個月份的本期已繳(`POST /recurring/:id/settle`,上游 `c94fa2f` 已修復 #259)。
     public func setSettled(_ settled: Bool, for item: RecurringItem, month: CalendarMonth) async throws {
-        if settled {
-            let _: SettleResultDTO = try await client.send(
-                "POST", "/recurring/\(item.id.rawValue)/settle", body: RecurringSettleBody(settled: true, month: month.iso)
-            )
-            return
-        }
-        let prefix = "recurring:\(item.id.rawValue):\(month.iso)"
-        let days: [Int] = if item.cycle == .weekly {
-            (1...month.dayCount).filter { CalendarDay(year: month.year, month: month.month, day: $0).isoWeekday == item.dayOfCycle }
-        } else {
-            [min(max(item.dayOfCycle, 1), month.dayCount)]
-        }
-        for key in [prefix] + days.map({ "\(prefix)-\(String(format: "%02d", $0))" }) {
-            let _: ForecastSettleResultDTO = try await client.send(
-                "POST", "/forecast/settle", body: ForecastSettleBody(eventKey: key, settled: false)
-            )
-        }
+        let _: SettleResultDTO = try await client.send(
+            "POST", "/recurring/\(item.id.rawValue)/settle", body: RecurringSettleBody(settled: settled, month: month.iso)
+        )
     }
 
     public func create(_ draft: RecurringDraft) async throws {
@@ -125,7 +108,9 @@ private struct AmortizationDTO: Decodable {
         let isSettledCurrentCycle: Bool?
         let settledSource: String?
         let settledAmountThisCycle: Decimal?
+        let settledMonthlyShare: Decimal?
         let cycle: String?
+        let baseRemainingMonthlyShare: Decimal?
         let remainingMonthlyShare: Decimal?
         let accumulatedMonths: Int?
         let accumulatedSinkingFund: Decimal?
@@ -139,6 +124,8 @@ private struct AmortizationDTO: Decodable {
             case isSettledCurrentCycle = "is_settled_current_cycle"
             case settledSource = "settled_source"
             case settledAmountThisCycle = "settled_amount_this_cycle"
+            case settledMonthlyShare = "settled_monthly_share"
+            case baseRemainingMonthlyShare = "base_remaining_monthly_share"
             case remainingMonthlyShare = "remaining_monthly_share"
             case accumulatedMonths = "accumulated_months"
             case accumulatedSinkingFund = "accumulated_sinking_fund"
@@ -149,9 +136,17 @@ private struct AmortizationDTO: Decodable {
 
         var settlement: RecurringSettlement? {
             guard let isSettledCurrentCycle, let monthlyShare else { return nil }
+            let baseRemaining: Money? = if let baseRemainingMonthlyShare {
+                Money(baseRemainingMonthlyShare)
+            } else if remainingMonthlyShare != nil {
+                isSettledCurrentCycle ? .zero : Money(max(0, monthlyShare - (settledMonthlyShare ?? 0)))
+            } else {
+                nil
+            }
             return RecurringSettlement(
                 isSettled: isSettledCurrentCycle, source: settledSource.flatMap(RecurringSettlement.Source.init(rawValue:)),
                 settledAmount: Money(settledAmountThisCycle ?? 0), monthlyShare: Money(monthlyShare),
+                baseRemainingMonthlyShare: baseRemaining,
                 remainingMonthlyShare: remainingMonthlyShare.map(Money.init), sinkingFund: sinkingFund
             )
         }
@@ -175,6 +170,7 @@ private struct AmortizationDTO: Decodable {
     let settledMonthlyExpense: Decimal?
     let settledMonthlyIncome: Decimal?
     let items: [Item]?
+    let baseRemainingMonthlyExpense: Decimal?
     let remainingMonthlyExpense: Decimal?
     let catchupMonthlyAdd: Decimal?
     let accumulatedSinkingFund: Decimal?
@@ -190,6 +186,7 @@ private struct AmortizationDTO: Decodable {
         case settledMonthlyExpense = "settled_monthly_expense"
         case settledMonthlyIncome = "settled_monthly_income"
         case items
+        case baseRemainingMonthlyExpense = "base_remaining_monthly_expense"
         case remainingMonthlyExpense = "remaining_monthly_expense"
         case catchupMonthlyAdd = "catchup_monthly_add"
         case accumulatedSinkingFund = "accumulated_sinking_fund"
@@ -200,10 +197,13 @@ private struct AmortizationDTO: Decodable {
         case annualRemainingExpense = "annual_remaining_expense"
     }
 
-    /// 上游 ADR 0047、0048 的準備金池;舊的回應沒有 `remaining_monthly_expense` 時是 `nil`。
+    /// 上游 ADR 0047、0048、`38216c8` 的準備金池;舊的回應沒有 `remaining_monthly_expense` 時是 `nil`。
     private var pool: RecurringReservePool? {
         guard let remainingMonthlyExpense else { return nil }
+        let baseRemaining: Money? = baseRemainingMonthlyExpense.map(Money.init)
+            ?? settledMonthlyExpense.map { Money(max(0, monthlyExpense - $0)) }
         return RecurringReservePool(
+            baseRemainingMonthlyExpense: baseRemaining,
             remainingMonthlyExpense: Money(remainingMonthlyExpense), catchupMonthlyAdd: Money(catchupMonthlyAdd ?? 0),
             accumulatedSinkingFund: Money(accumulatedSinkingFund ?? 0), actualReserveBalance: Money(actualReserveBalance ?? 0),
             reserveShortfall: Money(reserveShortfall ?? 0), annualTotalExpense: Money(annualTotalExpense ?? 0),
@@ -231,24 +231,6 @@ private struct RecurringSettleBody: Encodable {
 
 private struct SettleResultDTO: Decodable {
     let id: String
-}
-
-private struct ForecastSettleBody: Encodable {
-    let eventKey: String
-    let settled: Bool
-
-    enum CodingKeys: String, CodingKey {
-        case eventKey = "event_key"
-        case settled
-    }
-}
-
-private struct ForecastSettleResultDTO: Decodable {
-    let eventKey: String
-
-    enum CodingKeys: String, CodingKey {
-        case eventKey = "event_key"
-    }
 }
 
 /// `account_id` 是 `nil` 時整個欄位不送(跟 web 一樣)。

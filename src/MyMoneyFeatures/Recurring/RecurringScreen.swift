@@ -130,11 +130,11 @@ struct RecurringScreen: View {
     }
 
     /// 摘要：週期支出每月平均是主數字，其餘是一般列(DESIGN.md「列與欄位」第 6 條，#77)。
-    /// 有準備金池時(上游 ADR 0047、0048、#378),主數字改成本月待預留(含追補、扣除已繳),其餘列是後端的值;缺口用警示色加文字。
+    /// 有準備金池時(上游 ADR 0047、0048、`38216c8`,#378、#397),主數字改成本月預留(不含追補),不足平攤大於 0 才獨立拆列且用警示色。
     private var summarySection: some View {
         Section {
             if let pool = model.reservePool {
-                SummaryRow(title: "本月待預留", amount: .outflow(pool.remainingMonthlyExpense))
+                SummaryRow(title: "本月預留", amount: .outflow(pool.baseRemainingMonthlyExpense))
                 ForEach(model.reservePoolRows, id: \.title) { row in
                     AmountRow(title: row.title, amount: row.isWarning ? .outflow(row.amount) : .plain(row.amount))
                 }

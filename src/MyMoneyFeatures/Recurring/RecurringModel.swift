@@ -195,12 +195,15 @@ public final class RecurringModel: Alerting {
     /// 準備金池;舊的後端沒有時是 `nil`(摘要維持原樣)。
     public var reservePool: RecurringReservePool? { amortization.pool }
 
-    /// 摘要裡本月待預留以外的列;追補與缺口大於 0 才列，缺口用警示色。全部是後端的值。
+    /// 摘要裡本月預留以外的列;不足平攤與缺口大於 0 才列且用警示色。全部是後端的值。
     public var reservePoolRows: [ReservePoolRow] {
         guard let pool = reservePool else { return [] }
-        var rows = [ReservePoolRow(title: "每月平均", amount: monthlyExpense)]
-        if pool.catchupMonthlyAdd > .zero { rows.append(ReservePoolRow(title: "預留不足追補", amount: pool.catchupMonthlyAdd)) }
+        var rows: [ReservePoolRow] = []
+        if pool.catchupMonthlyAdd > .zero {
+            rows.append(ReservePoolRow(title: "不足平攤", amount: pool.catchupMonthlyAdd, isWarning: true))
+        }
         rows += [
+            ReservePoolRow(title: "每月平均", amount: monthlyExpense),
             ReservePoolRow(title: "一年內週期支出", amount: pool.annualTotalExpense),
             ReservePoolRow(title: "已繳", amount: pool.annualSettledExpense),
             ReservePoolRow(title: "尚待支付", amount: pool.annualRemainingExpense),
@@ -212,17 +215,26 @@ public final class RecurringModel: Alerting {
         return rows
     }
 
-    /// 長週期項目列上的準備金提示(沒繳時):應留準備金、前期預留不足往後平攤、調整後本月應預留(有追補時)。
+    /// 長週期項目列上的準備金提示(沒繳時):應留準備金、本月預留，以及不足平攤大於 0 時才拆出顯示。
     public func reserveNotes(for item: RecurringItem) -> [String] {
         guard let settlement = settlement(for: item), !settlement.isSettled, let fund = settlement.sinkingFund,
               fund.accumulatedFund > .zero
         else { return [] }
-        var notes = ["應留準備金 \(fund.accumulatedFund.formatted())(已累 \(fund.accumulatedMonths) 個月)"]
+        let baseReserve: Money = if let base = settlement.baseRemainingMonthlyShare {
+            base
+        } else if let remaining = settlement.remainingMonthlyShare {
+            Money(max(.zero, remaining.amount - fund.catchupMonthlyAdd.amount))
+        } else {
+            settlement.monthlyShare
+        }
+        var notes = [
+            "應留準備金 \(fund.accumulatedFund.formatted())(已累 \(fund.accumulatedMonths) 個月)",
+            "本月預留 \(baseReserve.formatted())",
+        ]
         if fund.catchupMonthlyAdd > .zero {
             notes.append(
-                "預留不足 \(fund.shortfall.formatted())・往後平攤 \(fund.remainingMonthsToDue) 個月(+\(fund.catchupMonthlyAdd.formatted())／月)"
+                "不足平攤 \(fund.catchupMonthlyAdd.formatted())(缺口 \(fund.shortfall.formatted())・平攤 \(fund.remainingMonthsToDue) 個月)"
             )
-            if let remaining = settlement.remainingMonthlyShare { notes.append("本月應預留 \(remaining.formatted())") }
         }
         return notes
     }

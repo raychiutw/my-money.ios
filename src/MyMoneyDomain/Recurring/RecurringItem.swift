@@ -180,19 +180,22 @@ public struct RecurringSettlement: Hashable, Sendable {
     public let settledAmount: Money
     /// 後端的換算每月平均(`monthly_share`)。
     public let monthlyShare: Money
+    /// 本月預留(上游 `38216c8` 的 `base_remaining_monthly_share`):扣除已繳後、尚未加不足平攤的基本預留;舊的回應沒有時是 `nil`。
+    public let baseRemainingMonthlyShare: Money?
     /// 本月待預留(扣除已繳、加上追補);舊的回應沒有時是 `nil`。
     public let remainingMonthlyShare: Money?
     /// 長週期項目的準備金(上游 ADR 0047、0048);每月與每週項目、舊的回應是 `nil`。
     public let sinkingFund: RecurringSinkingFund?
 
     public init(
-        isSettled: Bool, source: Source?, settledAmount: Money, monthlyShare: Money, remainingMonthlyShare: Money? = nil,
-        sinkingFund: RecurringSinkingFund? = nil
+        isSettled: Bool, source: Source?, settledAmount: Money, monthlyShare: Money, baseRemainingMonthlyShare: Money? = nil,
+        remainingMonthlyShare: Money? = nil, sinkingFund: RecurringSinkingFund? = nil
     ) {
         self.isSettled = isSettled
         self.source = source
         self.settledAmount = settledAmount
         self.monthlyShare = monthlyShare
+        self.baseRemainingMonthlyShare = baseRemainingMonthlyShare
         self.remainingMonthlyShare = remainingMonthlyShare
         self.sinkingFund = sinkingFund
     }
@@ -217,9 +220,11 @@ public struct RecurringSinkingFund: Hashable, Sendable {
     }
 }
 
-/// 一年內週期準備金池(上游 ADR 0047、0048),全部由後端算好。
+/// 一年內週期準備金池(上游 ADR 0047、0048、`38216c8`),全部由後端算好。
 public struct RecurringReservePool: Hashable, Sendable {
-    /// 本月待預留：週期支出每月平均扣掉本月已繳，加上預留不足的追補。
+    /// 本月預留(`base_remaining_monthly_expense`):週期支出每月平均扣掉本月已繳，尚未加不足平攤。
+    public let baseRemainingMonthlyExpense: Money
+    /// 本月待預留(`remaining_monthly_expense`):本月預留加上不足平攤。
     public let remainingMonthlyExpense: Money
     public let catchupMonthlyAdd: Money
     /// 長週期項目到這個月應留的準備金合計。
@@ -233,9 +238,12 @@ public struct RecurringReservePool: Hashable, Sendable {
     public let annualRemainingExpense: Money
 
     public init(
-        remainingMonthlyExpense: Money, catchupMonthlyAdd: Money, accumulatedSinkingFund: Money, actualReserveBalance: Money,
-        reserveShortfall: Money, annualTotalExpense: Money, annualSettledExpense: Money, annualRemainingExpense: Money
+        baseRemainingMonthlyExpense: Money? = nil, remainingMonthlyExpense: Money, catchupMonthlyAdd: Money,
+        accumulatedSinkingFund: Money, actualReserveBalance: Money, reserveShortfall: Money,
+        annualTotalExpense: Money, annualSettledExpense: Money, annualRemainingExpense: Money
     ) {
+        self.baseRemainingMonthlyExpense = baseRemainingMonthlyExpense
+            ?? Money(max(.zero, remainingMonthlyExpense.amount - catchupMonthlyAdd.amount))
         self.remainingMonthlyExpense = remainingMonthlyExpense
         self.catchupMonthlyAdd = catchupMonthlyAdd
         self.accumulatedSinkingFund = accumulatedSinkingFund

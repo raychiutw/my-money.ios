@@ -407,3 +407,10 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | `recurring-amortize-reserve-enough.json` | 同上，暫時建立 30,000 的預留金子帳戶(錄完刪除) | 200 | 預留足夠：沒有追補，`actual_reserve_balance` 30,000、`allocated_reserve_balance` 20,000 |
 | `bot-bindings-delete-data-message.json` | `DELETE /bot/bindings/fixture-nonexistent-binding`(不存在的 id,不動到資料;上游 `63d438c`) | 200 | 訊息型成功回應改成 `{success, data:{message}, message}`,頂層 `message` 仍在;舊的 `bot-bindings-delete.json` 留著當舊格式 |
 
+### 對齊上游 `c94fa2f`、`38216c8`(2026-12-19,#397)
+
+| fixture | 請求 | HTTP | 用來驗證 |
+|---|---|---|---|
+| `recurring-unsettle.json`(重錄) | `POST /recurring/:id/settle {settled: false, month: 2026-12}`(房租) | 200 | 上游 `c94fa2f` 修復 D1 `LIKE` 長度上限(#259)後，取消本期已繳直接回 200 `{id, month, is_settled: false}` |
+| `recurring-amortize-split.json` | `GET /recurring/amortize?scope=all` | 200 | 上游 `38216c8` 新增每一項的 `base_remaining_monthly_share`(年繳保費 2,000、總 `remaining_monthly_share` 12,000),與頂層 `base_remaining_monthly_expense` 14,000、`catchup_monthly_add` 10,000 |
+

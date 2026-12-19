@@ -181,12 +181,13 @@ public final class OverviewModel {
         ]
     }
 
-    /// 真實可支配現金從淨可用餘額扣掉的項目(上游 ADR 0046～0048),都是後端的值。
-    /// 週期待預留與目標預留一定列出;預留金與剩餘預算大於 0 才列，沒用到這兩個功能的人版面跟以前一樣是兩行。
+    /// 真實可支配現金從淨可用餘額扣掉的項目(上游 ADR 0046～0048、`38216c8`),都是後端的值。
+    /// 本月預留與目標預留一定列出;預留金、不足平攤與剩餘預算大於 0 才列，沒用到這些功能的人版面仍是兩行。
     private func disposableParts(_ summary: BalanceSummary) -> [(short: String, spoken: String, amount: Money)] {
         var parts: [(short: String, spoken: String, amount: Money)] = []
         if summary.reserveBalanceTotal > .zero { parts.append(("預留金", "預留金帳戶", summary.reserveBalanceTotal)) }
-        parts.append(("週期待預留", "週期支出本月待預留", summary.recurringReserveThisMonth))
+        parts.append(("本月預留", "週期支出本月預留", summary.baseRecurringReserveThisMonth))
+        if summary.catchupMonthlyAdd > .zero { parts.append(("不足平攤", "不足平攤", summary.catchupMonthlyAdd)) }
         parts.append(("目標預留", "儲蓄目標每月預留", summary.monthlySavingsReserve))
         if summary.remainingBudget > .zero { parts.append(("預算剩餘", "本月剩餘預算", summary.remainingBudget)) }
         return parts
