@@ -1,10 +1,11 @@
 import MyMoneyDomain
 import SwiftUI
 
-/// 從家庭共同基金撥款報銷的 sheet(DESIGN.md「元件對照」:Form + 取消 / 確認)。成功時把後端的訊息交給 `onDone`。
+/// 雙向報銷沖帳的 sheet(DESIGN.md「元件對照」:Form + 取消 / 確認)。成功時把後端的訊息交給 `onDone`。
 struct ReimbursementView: View {
     @Bindable var model: ReimbursementModel
     let onDone: (String) -> Void
+    @State private var isConfirmingMarkSettled = false
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: Field?
 
@@ -51,24 +52,49 @@ struct ReimbursementView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    AccountPicker(
-                        title: "撥款公帳(家庭共同基金)", selection: $model.fromAccountID,
-                        options: model.fundAccounts.map(AccountPicker.Option.init),
-                        placeholder: "請選擇家庭共同基金帳戶"
-                    )
-                    if let balance = model.availableBalance {
-                        AmountRow(title: "可用餘額", amount: .plain(balance))
+                if let blocked = model.returnBlockedNote {
+                    Section {
+                        Text(blocked)
+                            .foregroundStyle(.red)
+                            .accessibilityIdentifier("reimbursement.returnBlocked")
                     }
-                    // 可收款帳戶只有名稱和類型，不顯示其他成員個人私帳的餘額。
-                    AccountPicker(
-                        title: "收款帳戶(\(model.advance.memberName)的個人帳戶)", selection: $model.toAccountID,
-                        options: model.receivingAccounts.map(AccountPicker.Option.init),
-                        placeholder: "請選擇收款個人帳戶"
-                    )
-                    .disabled(model.receivingAccounts.isEmpty)
+                }
+
+                Section {
+                    if model.isReturnMode {
+                        AccountPicker(
+                            title: "繳回扣款帳戶(\(model.advance.memberName)的個人帳戶)", selection: $model.toAccountID,
+                            options: model.receivingAccounts.map(AccountPicker.Option.init),
+                            placeholder: "請選擇扣款個人帳戶"
+                        )
+                        .disabled(model.receivingAccounts.isEmpty)
+                        if let balance = model.availableBalance {
+                            AmountRow(title: "可用餘額", amount: .plain(balance))
+                        }
+                        AccountPicker(
+                            title: "收款公帳(家庭共同基金)", selection: $model.fromAccountID,
+                            options: model.fundAccounts.map(AccountPicker.Option.init),
+                            placeholder: "請選擇家庭共同基金帳戶"
+                        )
+                    } else {
+                        AccountPicker(
+                            title: "撥款公帳(家庭共同基金)", selection: $model.fromAccountID,
+                            options: model.fundAccounts.map(AccountPicker.Option.init),
+                            placeholder: "請選擇家庭共同基金帳戶"
+                        )
+                        if let balance = model.availableBalance {
+                            AmountRow(title: "可用餘額", amount: .plain(balance))
+                        }
+                        // 可收款帳戶只有名稱和類型，不顯示其他成員個人私帳的餘額。
+                        AccountPicker(
+                            title: "收款帳戶(\(model.advance.memberName)的個人帳戶)", selection: $model.toAccountID,
+                            options: model.receivingAccounts.map(AccountPicker.Option.init),
+                            placeholder: "請選擇收款個人帳戶"
+                        )
+                        .disabled(model.receivingAccounts.isEmpty)
+                    }
                 } footer: {
-                    // 只留無法撥款的原因(DESIGN.md「說明文字」第 3 類)。
+                    // 只留無法送出的原因(DESIGN.md「說明文字」第 3 類)。
                     if let note = model.receivingAccountsNote {
                         Text(note)
                     }
@@ -90,22 +116,49 @@ struct ReimbursementView: View {
                 Section {
                     if model.usesItemSelection {
                         // 金額由勾選連動，不手動輸入。
-                        AmountRow(title: "報銷金額", amount: .plain(model.selectedAmount))
+                        AmountRow(title: model.amountLabel, amount: .plain(model.effectiveAmount))
                             .accessibilityIdentifier("reimbursement.amount")
                     } else {
                         AmountField(
-                            "報銷金額", text: $model.amountText,
+                            model.amountLabel, text: $model.amountText,
                             focus: $focusedField, equals: .amount, identifier: "reimbursement.amount"
                         )
                         .tapToFocus($focusedField, equals: .amount)
                     }
-                    DayPickerRow(title: "撥款日期", day: $model.date)
+                    DayPickerRow(title: model.dateLabel, day: $model.date)
                     NoteField(text: $model.note, focus: $focusedField, value: .note, identifier: "reimbursement.note")
                         .tapToFocus($focusedField, equals: .note)
                 } footer: {
                     // 只留無法送出的原因(DESIGN.md「說明文字」第 3 類)。
                     if model.usesItemSelection, model.selectedIDs.isEmpty {
                         Text("請至少勾選一筆要報銷的代墊明細")
+                    } else if model.isZeroNet {
+                        Text("勾選項目正負剛好相抵，可直接點「標記已額外處理」移出清單。")
+                    }
+                }
+
+                if model.usesItemSelection {
+                    Section {
+                        Button {
+                            isConfirmingMarkSettled = true
+                        } label: {
+                            ActionRowLabel(title: "標記已額外處理（僅移出清單）", systemImage: "checkmark.circle")
+                        }
+                        .disabled(!model.canMarkSettled)
+                        .accessibilityIdentifier("reimbursement.markSettled")
+                        .confirmationDialog("標記已額外處理", isPresented: $isConfirmingMarkSettled, titleVisibility: .visible) {
+                            Button("標記 \(model.selectedIDs.count) 筆") {
+                                Task {
+                                    if let message = await model.markSettled() {
+                                        dismiss()
+                                        onDone(message)
+                                    }
+                                }
+                            }
+                            Button("取消", role: .cancel) {}
+                        } message: {
+                            Text("這些代墊會移出待報銷、記為已額外處理，不會動共同基金。之後可以在已結清明細解除。")
+                        }
                     }
                 }
 

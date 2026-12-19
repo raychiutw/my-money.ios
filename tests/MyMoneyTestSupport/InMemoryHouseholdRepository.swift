@@ -23,7 +23,9 @@ public actor InMemoryHouseholdRepository: HouseholdRepository {
 
     /// 解除報銷過的明細,依順序。
     public private(set) var unlinkedIDs: [TransactionID] = []
-    public private(set) var updatedReimbursements: [(id: TransactionID, accountID: AccountID, amount: Money, date: CalendarDay, note: String)] = []
+    public private(set) var updatedReimbursements: [
+        (id: TransactionID, accountID: AccountID, amount: Money, date: CalendarDay, note: String, direction: ReimbursementDirection)
+    ] = []
     public private(set) var deletedReimbursementIDs: [TransactionID] = []
 
     /// 標記已額外處理送出過的內容(目標成員與明細),依順序。
@@ -58,7 +60,10 @@ public actor InMemoryHouseholdRepository: HouseholdRepository {
     /// 另一位家庭成員小美：待報銷 600,可收款帳戶是她的活存帳戶「小美薪轉」(替其他成員撥款報銷，#47)。
     public static let meiPendingAdvance = HouseholdAdvance(
         memberID: UserID("sample-mei"), memberName: "小美", totalAdvanced: Money(600), totalReimbursed: .zero,
-        pendingReimbursement: Money(600), advanceItems: [], reimbursementItems: [],
+        pendingReimbursement: Money(600), advanceItems: [AdvanceItem(
+            id: TransactionID("sample-mei-advance"), date: CalendarDay(year: 2026, month: 9, day: 28), category: .dining,
+            note: "家庭採買", amount: Money(600), accountName: "小美薪轉", accountKind: .bank
+        )], reimbursementItems: [],
         receivingAccounts: [ReceivingAccount(id: AccountID("mei-bank"), name: "小美薪轉", kind: .bank)]
     )
 
@@ -152,46 +157,51 @@ public actor InMemoryHouseholdRepository: HouseholdRepository {
             // 沒有勾選明細(舊資料的手動金額):維持累計代墊減已報銷。
             let item = ReimbursementItem(
                 id: reimbursementID, date: reimbursement.date, amount: reimbursement.amount, note: reimbursement.note,
-                accountName: "收款帳戶", recordedAt: Date()
+                accountName: reimbursement.direction == .return ? "個人帳戶" : "收款帳戶", recordedAt: Date(),
+                direction: reimbursement.direction
             )
+            let reimbursed = advance.totalReimbursed + item.signedAmount
             if selected.isEmpty {
-                let reimbursed = advance.totalReimbursed + reimbursement.amount
+                let newPending = max(advance.totalAdvanced - reimbursed, .zero)
                 return HouseholdAdvance(
                     memberID: advance.memberID, memberName: advance.memberName, totalAdvanced: advance.totalAdvanced,
-                    totalReimbursed: reimbursed, pendingReimbursement: max(advance.totalAdvanced - reimbursed, .zero),
-                    advanceItems: remaining, reimbursementItems: [item] + advance.reimbursementItems,
+                    totalReimbursed: reimbursed, pendingReimbursement: newPending,
+                    advanceItems: newPending == .zero ? [] : remaining,
+                    reimbursementItems: [item] + advance.reimbursementItems,
                     receivingAccounts: advance.receivingAccounts, settledItems: advance.settledItems,
-                    linkedReimbursed: advance.linkedReimbursed, unlinkedReimbursed: advance.unlinkedReimbursed + reimbursement.amount
+                    linkedReimbursed: advance.linkedReimbursed, unlinkedReimbursed: max(advance.unlinkedReimbursed + item.signedAmount, .zero)
                 )
             }
             return Self.rebuilt(
                 advance, pending: remaining,
                 settled: moved.map { SettledAdvanceItem(item: $0, settlement: .reimbursed(reimbursementID)) } + advance.settledItems,
-                reimbursed: advance.totalReimbursed + reimbursement.amount,
+                reimbursed: reimbursed,
                 reimbursementItems: [item] + advance.reimbursementItems
             )
+        }
+        if reimbursement.direction == .return {
+            return "成功將公帳淨溢收 NT$ \(reimbursement.amount.backendText) 繳回家庭共同基金（家庭共同基金）！"
         }
         // 後端 `f32ff6c` 的原文(B:handlers/households.ts@f32ff6c:345)。
         return "成功從共同基金撥款報銷 NT$ \(reimbursement.amount.backendText) 給 \(name)！"
     }
 
-    public func updateReimbursement(_ id: TransactionID, accountID: AccountID, amount: Money, date: CalendarDay, note: String) async throws {
+    public func updateReimbursement(
+        _ id: TransactionID, accountID: AccountID, amount: Money, date: CalendarDay, note: String, direction: ReimbursementDirection
+    ) async throws {
         await gate?.pass()
         if let failure { throw failure }
-        updatedReimbursements.append((id, accountID, amount, date, note))
+        updatedReimbursements.append((id, accountID, amount, date, note, direction))
         storedAdvances = storedAdvances.map { advance in
-            guard advance.reimbursementItems.contains(where: { $0.id == id }) else { return advance }
-            let items = advance.reimbursementItems.map { old in
-                old.id == id
-                    ? ReimbursementItem(
-                        id: id, date: date, amount: amount, note: note, accountName: old.accountName, recordedAt: old.recordedAt,
-                        accountID: old.accountID
-                    )
-                    : old
-            }
+            guard let old = advance.reimbursementItems.first(where: { $0.id == id }) else { return advance }
+            let updated = ReimbursementItem(
+                id: id, date: date, amount: amount, note: note, accountName: old.accountName, recordedAt: old.recordedAt,
+                accountID: old.accountID, direction: old.direction
+            )
+            let items = advance.reimbursementItems.map { $0.id == id ? updated : $0 }
             return Self.rebuilt(
                 advance, pending: advance.advanceItems, settled: advance.settledItems,
-                reimbursed: advance.totalReimbursed - (advance.reimbursementItems.first { $0.id == id }?.amount ?? .zero) + amount,
+                reimbursed: advance.totalReimbursed - old.signedAmount + updated.signedAmount,
                 reimbursementItems: items
             )
         }
@@ -205,7 +215,7 @@ public actor InMemoryHouseholdRepository: HouseholdRepository {
             guard let removed = advance.reimbursementItems.first(where: { $0.id == id }) else { return advance }
             return Self.rebuilt(
                 advance, pending: advance.advanceItems, settled: advance.settledItems,
-                reimbursed: advance.totalReimbursed - removed.amount,
+                reimbursed: advance.totalReimbursed - removed.signedAmount,
                 reimbursementItems: advance.reimbursementItems.filter { $0.id != id }
             )
         }

@@ -130,11 +130,11 @@ struct RecurringScreen: View {
     }
 
     /// 摘要：週期支出每月平均是主數字，其餘是一般列(DESIGN.md「列與欄位」第 6 條，#77)。
-    /// 有準備金池時(上游 ADR 0047、0048、#378),主數字改成本月待預留(含追補、扣除已繳),其餘列是後端的值;缺口用警示色加文字。
+    /// 有準備金池時(上游 ADR 0047、0048、`38216c8`,#378、#397),主數字改成本月預留(不含追補),不足平攤大於 0 才獨立拆列且用警示色。
     private var summarySection: some View {
         Section {
             if let pool = model.reservePool {
-                SummaryRow(title: "本月待預留", amount: .outflow(pool.remainingMonthlyExpense))
+                SummaryRow(title: "本月預留", amount: .outflow(pool.baseRemainingMonthlyExpense))
                 ForEach(model.reservePoolRows, id: \.title) { row in
                     AmountRow(title: row.title, amount: row.isWarning ? .outflow(row.amount) : .plain(row.amount))
                 }
@@ -198,7 +198,7 @@ struct RecurringScreen: View {
 /// 一項週期收支，一行一個欄位(DESIGN.md「列與欄位」,#77):
 ///
 /// - 第 1 行：名稱。
-/// - 第 2 行：週期與日期，例如「每月 5 號扣款」。
+/// - 第 2 行：分類與時程，例如「居家水電・每月 5 號扣款」。
 /// - 第 3 行：「建立者・歸屬」，例如「小美・家庭公帳」;自己建立的也顯示。
 /// - 第 4 行：資產帳戶名稱，不加前綴;沒設就不顯示。
 /// - trailing:帶正負號的每期金額，下面是非每月週期支出的每月分攤平滑，例如「$2,000／月」。
@@ -259,7 +259,7 @@ private struct RecurringRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(item.name)
                 .font(.headline)
-            Text(item.scheduleText)
+            Text(item.subtitleText)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             // 建立者・歸屬:自己建立的也顯示(上游 ADR 0016)。

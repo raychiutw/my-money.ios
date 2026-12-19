@@ -23,8 +23,9 @@ public struct HouseholdAdvance: Hashable, Sendable, Identifiable {
 
     public var id: UserID { memberID }
 
-    /// 待報銷不大於 0:不能再撥款報銷。
-    public var isSettled: Bool { pendingReimbursement <= .zero }
+    /// 待報銷為 0 且已無任何待報銷明細：已全數結清。
+    /// 若待報銷淨額為 0（例如支出與退款剛好相抵）但仍有待報銷明細，不算已結清，仍可勾選結清或額外處理。
+    public var isSettled: Bool { pendingReimbursement == .zero && advanceItems.isEmpty }
 
     /// 待報銷是負的:公帳退款比待報銷的支出多,留待之後的代墊自動沖抵(上游 ADR 0029),這時不能撥款報銷。
     public var isOffsetPending: Bool { pendingReimbursement < .zero }
@@ -143,23 +144,37 @@ public struct AdvanceItem: Hashable, Sendable, Identifiable {
     }
 }
 
-/// 報銷明細的一筆：從家庭共同基金撥回這位成員個人帳戶的款項。
+/// 報銷沖帳的方向(上游 `0a696ff`):正向由家庭共同基金撥款給成員,反向由成員本人從個人帳戶繳回家庭共同基金。
+public enum ReimbursementDirection: String, Hashable, Sendable {
+    /// 從家庭共同基金撥款報銷給成員。
+    case disburse
+    /// 成員繳回公帳收入／退款至家庭共同基金。
+    case `return`
+}
+
+/// 報銷明細的一筆：從家庭共同基金撥回這位成員個人帳戶的款項,或成員繳回家庭共同基金的款項。
 public struct ReimbursementItem: Hashable, Sendable, Identifiable {
     public let id: TransactionID
     public let date: CalendarDay
     public let amount: Money
     public let note: String
-    /// 收款帳戶;帳戶已刪除時後端補「收款帳戶」。
+    /// 個人帳戶名稱;帳戶已刪除時後端補「個人帳戶」或「收款帳戶」。
     public let accountName: String
     /// 記錄時間(後端 `created_at`,#207);舊回應沒有時是 `nil`。
     public let recordedAt: Date?
-    /// 收款帳戶的識別碼(後端 `account_id`,上游 `2fdc890`):編輯這筆紀錄要帶;舊回應沒有時是 `nil`(不能編輯,只能刪除)。
+    /// 個人帳戶的識別碼(後端 `account_id`,上游 `2fdc890`):編輯這筆紀錄要帶;舊回應沒有時是 `nil`(不能編輯,只能刪除)。
     public let accountID: AccountID?
+    /// 沖帳方向(上游 `0a696ff`):舊回應沒有時預設正向撥款(`.disburse`)。
+    public let direction: ReimbursementDirection
+
+    /// 對累計淨撥款報銷額的貢獻:正向撥款為正、反向繳回為負。
+    public var signedAmount: Money { direction == .return ? .zero - amount : amount }
 
     public init(
         id: TransactionID, date: CalendarDay, amount: Money, note: String, accountName: String, recordedAt: Date? = nil,
-        accountID: AccountID? = nil
+        accountID: AccountID? = nil, direction: ReimbursementDirection = .disburse
     ) {
+        self.direction = direction
         self.accountID = accountID
         self.recordedAt = recordedAt
         self.id = id
@@ -170,15 +185,17 @@ public struct ReimbursementItem: Hashable, Sendable, Identifiable {
     }
 }
 
-/// 從家庭共同基金撥款報銷代墊款(`POST /households/reimburse`)。
+/// 雙向報銷沖帳(`POST /households/reimburse`,上游 `0a696ff`)。
 ///
-/// 後端建立兩筆「公帳代墊報銷」系統交易記錄(共同基金一筆支出、收款帳戶一筆收入),不算家庭消費。
+/// 後端建立兩筆「公帳代墊報銷」系統收支明細,不算家庭消費:
+/// - `.disburse`:`fromAccountID` 是家庭共同基金、`toAccountID` 是成員個人帳戶。
+/// - `.return`:`fromAccountID` 是成員本人的個人帳戶、`toAccountID` 是家庭共同基金。
 public struct Reimbursement: Hashable, Sendable {
-    /// 收款的成員。
+    /// 目標成員。
     public let memberID: UserID
-    /// 撥款的家庭共同基金(歸屬家庭共同基金的銀行存款帳戶或現金錢包)。
+    /// 扣款帳戶(正向是家庭共同基金,反向是成員本人的個人帳戶)。
     public let fromAccountID: AccountID
-    /// 收款成員的個人帳戶。
+    /// 收款帳戶(正向是成員個人帳戶,反向是家庭共同基金)。
     public let toAccountID: AccountID
     public let amount: Money
     /// 台灣時間的日期;一律送出，因為後端沒帶時用 UTC 的今天。
@@ -186,11 +203,14 @@ public struct Reimbursement: Hashable, Sendable {
     public let note: String
     /// 勾選要結清的代墊明細(上游 `d0424df`);空的時候後端依時間順序把最早的未結清代墊對齊到這筆報銷。
     public let advanceIDs: [TransactionID]
+    /// 沖帳方向(上游 `0a696ff`),預設正向撥款。
+    public let direction: ReimbursementDirection
 
     public init(
         memberID: UserID, fromAccountID: AccountID, toAccountID: AccountID, amount: Money, date: CalendarDay, note: String,
-        advanceIDs: [TransactionID] = []
+        advanceIDs: [TransactionID] = [], direction: ReimbursementDirection = .disburse
     ) {
+        self.direction = direction
         self.advanceIDs = advanceIDs
         self.memberID = memberID
         self.fromAccountID = fromAccountID

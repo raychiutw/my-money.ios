@@ -38,6 +38,9 @@ public struct MainScreens {
     /// 「我的」→ 帳號安全 → 通行金鑰(#339)。
     public let passkeys: PasskeysModel
 
+    /// 「我的」→ 帳號安全 → 第三方存取(#404)。
+    public let thirdPartyAccess: ThirdPartyAccessModel
+
     /// 用同一份資料版本組出這個 session 的所有畫面 model。
     /// `currentUser` 是登入的人(交易頁自己記的交易記錄不顯示記帳人);`defaults` 存總覽選過的視角。
     public init(
@@ -45,6 +48,7 @@ public struct MainScreens {
         accountRepository: any AccountRepository,
         transactionRepository: any TransactionRepository,
         recurringRepository: any RecurringRepository,
+        quickEntryPresetRepository: any QuickEntryPresetRepository,
         savingsGoalRepository: any SavingsGoalRepository,
         statisticsRepository: any StatisticsRepository,
         forecastRepository: any ForecastRepository,
@@ -52,6 +56,7 @@ public struct MainScreens {
         botRepository: any BotRepository,
         accountSecurityRepository: any AccountSecurityRepository,
         passkeyRepository: any PasskeyRepository,
+        personalAccessTokenRepository: any PersonalAccessTokenRepository,
         defaults: UserDefaults = .standard
     ) {
         let dataVersion = DataVersion()
@@ -62,10 +67,12 @@ public struct MainScreens {
         Task { await permissions.loadIfNeeded() }
         overview = OverviewModel(
             accounts: accountRepository, transactions: transactionRepository, statistics: statisticsRepository,
-            goals: savingsGoalRepository, forecast: forecastRepository, permissions: permissions, context: context
+            goals: savingsGoalRepository, forecast: forecastRepository, quickPresets: quickEntryPresetRepository,
+            permissions: permissions, context: context
         )
         accounts = AccountsModel(
-            repository: accountRepository, permissions: permissions, households: householdRepository, context: context
+            repository: accountRepository, transactions: transactionRepository, currentUser: currentUser,
+            permissions: permissions, households: householdRepository, context: context
         )
         transactions = TransactionsModel(
             repository: transactionRepository, accounts: accountRepository, currentUser: currentUser,
@@ -73,6 +80,7 @@ public struct MainScreens {
         )
         quickEntry = QuickEntryModel(
             transactions: transactionRepository, accounts: accountRepository, recurring: recurringRepository,
+            quickPresets: quickEntryPresetRepository,
             dataVersion: dataVersion, accountMemory: AccountMemory(defaults: defaults, userID: currentUser, purpose: .quickEntry)
         )
         recurring = RecurringModel(
@@ -89,6 +97,10 @@ public struct MainScreens {
         bot = BotModel(repository: botRepository, dataVersion: dataVersion)
         accountSecurity = AccountSecurityModel(repository: accountSecurityRepository)
         passkeys = PasskeysModel(repository: passkeyRepository)
+        thirdPartyAccess = ThirdPartyAccessModel(
+            accountSecurity: accountSecurityRepository,
+            tokens: personalAccessTokenRepository
+        )
     }
 }
 

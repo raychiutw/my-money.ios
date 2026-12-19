@@ -201,7 +201,7 @@ struct RecurringEditorTests {
         #expect(await editor.save())
 
         #expect(await repository.createdDrafts == [RecurringDraft(
-            name: "早餐", type: .expense, amount: Money(700), cycle: .weekly, dayOfCycle: 5, monthOfCycle: 1, accountID: nil
+            name: "早餐", type: .expense, category: .dining, amount: Money(700), cycle: .weekly, dayOfCycle: 5, monthOfCycle: 1, accountID: nil
         )])
     }
 
@@ -451,5 +451,124 @@ struct RecurringEditorTests {
         )
         await shared.prepare()
         #expect(shared.accountID == jointFund.id)
+    }
+
+    // MARK: 標準分類與詞庫智慧推薦(上游 `a90d2b7`,#398)
+
+    @Test("新增的預設分類是「其他」,選項隨收支類型切換")
+    func defaultCategoryAndChoices() async {
+        let editor = await adding()
+
+        #expect(editor.category == .other)
+        #expect(editor.categories == TransactionCategory.expenseCategories)
+        #expect(editor.categoryHintText == nil)
+        #expect(!editor.isCategoryChosen)
+    }
+
+    @Test("輸入名稱未手動改過分類時，依詞庫自動推薦並提示；無命中時清除提示且保留目前分類")
+    func nameTriggersLexiconRecommendation() async {
+        let editor = await adding()
+
+        editor.name = "Netflix 月費"
+        #expect(editor.category == TransactionCategory("數位訂閱"))
+        #expect(editor.categoryHintText == "智慧推薦為【數位訂閱】")
+
+        editor.name = "房租"
+        #expect(editor.category == TransactionCategory("居家水電"))
+        #expect(editor.categoryHintText == "智慧推薦為【居家水電】")
+
+        editor.name = "未知項目"
+        #expect(editor.category == TransactionCategory("居家水電"), "沒命中時保留目前分類")
+        #expect(editor.categoryHintText == nil)
+    }
+
+    @Test("手動選過分類即鎖定，清掉推薦提示，後續修改名稱不再覆蓋")
+    func manualCategoryChoiceLocksRecommendation() async {
+        let editor = await adding()
+        editor.name = "Netflix 月費"
+        #expect(editor.categoryHintText == "智慧推薦為【數位訂閱】")
+
+        editor.chooseCategory(TransactionCategory("娛樂"))
+        #expect(editor.category == TransactionCategory("娛樂"))
+        #expect(editor.isCategoryChosen)
+        #expect(editor.categoryHintText == nil)
+
+        editor.name = "房租"
+        #expect(editor.category == TransactionCategory("娛樂"), "手動選過後不再被名稱推薦覆蓋")
+        #expect(editor.categoryHintText == nil)
+    }
+
+    @Test("切換支出／收入解除鎖定並重跑詞庫推薦；無推薦時收入預設「薪資」、支出預設「其他」")
+    func switchingTypeRerunsRecommendationOrDefaults() async {
+        let editor = await adding()
+        editor.chooseCategory(TransactionCategory("娛樂"))
+
+        // 空白名稱切到收入 -> 預設「薪資」、無提示
+        editor.type = .income
+        #expect(!editor.isCategoryChosen)
+        #expect(editor.categories == TransactionCategory.incomeCategories)
+        #expect(editor.category == .salary)
+        #expect(editor.categoryHintText == nil)
+
+        // 輸入收入關鍵字「每月股息」再切到支出 -> 無支出詞庫命中 -> 預設「其他」
+        editor.name = "每月股息"
+        #expect(editor.category == TransactionCategory("投資"))
+        #expect(editor.categoryHintText == "智慧推薦為【投資】")
+
+        editor.type = .expense
+        #expect(editor.category == .other)
+        #expect(editor.categoryHintText == nil)
+
+        // 切回收入 -> 重新命中「投資」並顯示推薦提示
+        editor.type = .income
+        #expect(editor.category == TransactionCategory("投資"))
+        #expect(editor.categoryHintText == "智慧推薦為【投資】")
+    }
+
+    @Test("編輯既有項目開啟時鎖定原分類；無效分類回退「其他」")
+    func editingLocksOriginalCategoryAndFallsBackWhenInvalid() async {
+        let validItem = RecurringItem(
+            id: RecurringItemID("edit-valid"), name: "房租", type: .expense, category: TransactionCategory("生活"),
+            amount: Money(12000), cycle: .monthly, dayOfCycle: 5, accountID: nil, accountName: nil
+        )
+        let editor = RecurringEditorModel(
+            editing: validItem, repository: repository, accounts: InMemoryAccountRepository.sample(), dataVersion: dataVersion
+        )
+        #expect(editor.category == TransactionCategory("生活"))
+        #expect(editor.isCategoryChosen)
+        #expect(editor.categoryHintText == nil)
+
+        editor.name = "Netflix"
+        #expect(editor.category == TransactionCategory("生活"), "編輯開啟時已鎖定，改名不覆蓋")
+
+        let invalidItem = RecurringItem(
+            id: RecurringItemID("edit-invalid"), name: "舊項目", type: .expense, category: TransactionCategory("舊自訂分類"),
+            amount: Money(500), cycle: .monthly, dayOfCycle: 1, accountID: nil, accountName: nil
+        )
+        let fallbackEditor = RecurringEditorModel(
+            editing: invalidItem, repository: repository, accounts: InMemoryAccountRepository.sample(), dataVersion: dataVersion
+        )
+        #expect(fallbackEditor.category == .other)
+        #expect(fallbackEditor.isCategoryChosen)
+    }
+
+    @Test("新增與編輯儲存時皆送出選擇的標準分類")
+    func saveSendsSelectedCategory() async throws {
+        let editor = await adding()
+        editor.name = "Netflix 月費"
+        editor.amountText = "390"
+        #expect(await editor.save())
+        #expect(await repository.createdDrafts.last?.category == TransactionCategory("數位訂閱"))
+
+        let existing = RecurringItem(
+            id: RecurringItemID("cat-update"), name: "房租", type: .expense, category: .other,
+            amount: Money(12000), cycle: .monthly, dayOfCycle: 5, accountID: nil, accountName: nil
+        )
+        let editModel = RecurringEditorModel(
+            editing: existing, repository: repository, accounts: InMemoryAccountRepository.sample(), dataVersion: dataVersion
+        )
+        editModel.chooseCategory(TransactionCategory("居家水電"))
+        #expect(await editModel.save())
+        #expect(await repository.updatedDrafts[existing.id]?.category == TransactionCategory("居家水電"))
     }
 }

@@ -8,8 +8,40 @@ import Observation
 public final class RecurringEditorModel: Submitting, JointAccountGuarded {
     /// 關聯帳戶的選項(銀行存款帳戶與信用卡帳戶都可以)。
     public private(set) var accounts: [Account] = []
-    public var type: TransactionType = .expense
-    public var name = ""
+    /// 切換支出／收入時解除分類鎖定並重跑詞庫推薦;無推薦時收入預設「薪資」、支出預設「其他」(上游 `a90d2b7`)。
+    public var type: TransactionType = .expense {
+        didSet {
+            guard type != oldValue else { return }
+            isCategoryChosen = false
+            if let result = CategoryRecommender.recommend(note: name, type: type) {
+                category = result.category
+                recommendation = result
+            } else {
+                category = type == .income ? .salary : .other
+                recommendation = nil
+            }
+        }
+    }
+    /// 項目名稱。未手動改過分類時，依詞庫自動推薦分類(上游 `a90d2b7`,無歷史層)。
+    public var name = "" {
+        didSet {
+            guard name != oldValue else { return }
+            preselectCategory()
+        }
+    }
+    /// 標準分類(上游 `a90d2b7`):新增預設「其他」，編輯既有項目開啟時鎖定原分類(無效分類回退「其他」)。
+    public var category: TransactionCategory = .other
+    /// 目前分類是依名稱自動推薦的結果(只走詞庫層);手動選分類、編輯開啟或無命中時是 `nil`。
+    public private(set) var recommendation: CategoryRecommendation?
+    /// 分類推薦提示文字，例如「智慧推薦為【數位訂閱】」。
+    public var categoryHintText: String? { recommendation?.hintText }
+    /// 使用者手動選過分類或編輯既有項目開啟時鎖定，不再被名稱推薦覆蓋。
+    public private(set) var isCategoryChosen = false
+
+    public var categories: [TransactionCategory] {
+        type == .expense ? TransactionCategory.expenseCategories : TransactionCategory.incomeCategories
+    }
+
     public var amountText = ""
     /// 切換週期時，月份超出新週期的範圍就重設為第一項(月繳、每週一律是 1);
     /// 切到每週時，超出 1～7 的日期重設為週一(跟 web 的 `handleCycleChange` 一樣)。
@@ -83,6 +115,9 @@ public final class RecurringEditorModel: Submitting, JointAccountGuarded {
         editingID = item.id
         type = item.type
         name = item.name
+        let validCategories = item.type == .expense ? TransactionCategory.expenseCategories : TransactionCategory.incomeCategories
+        category = validCategories.contains(item.category) ? item.category : .other
+        isCategoryChosen = true
         amountText = "\(item.amount.amount)"
         cycle = item.cycle
         dayOfCycle = item.dayOfCycle
@@ -150,6 +185,23 @@ public final class RecurringEditorModel: Submitting, JointAccountGuarded {
         if accountID == nil { accountID = accountMemory?.recall(among: selectableAccounts) }
     }
 
+    /// 手動選擇標準分類:鎖定，之後名稱怎麼改都不再覆蓋，提示也清掉。
+    public func chooseCategory(_ category: TransactionCategory) {
+        self.category = category
+        isCategoryChosen = true
+        recommendation = nil
+    }
+
+    private func preselectCategory() {
+        guard !isCategoryChosen else { return }
+        guard let result = CategoryRecommender.recommend(note: name, type: type) else {
+            recommendation = nil
+            return
+        }
+        category = result.category
+        recommendation = result
+    }
+
     /// 儲存;成功時回傳 `true`(sheet 關閉)並遞增資料版本。
     public func save() async -> Bool {
         errorMessage = nil
@@ -160,8 +212,9 @@ public final class RecurringEditorModel: Submitting, JointAccountGuarded {
         }
         guard let amount = positiveAmount(amountText, label: "每期金額") else { return false }
         let draft = RecurringDraft(
-            name: trimmedName, type: type, amount: amount, cycle: cycle, dayOfCycle: cycle.clampedDay(dayOfCycle),
-            monthOfCycle: cycle.clampedMonth(monthOfCycle), accountID: accountID, isShared: isShared
+            name: trimmedName, type: type, category: category, amount: amount, cycle: cycle,
+            dayOfCycle: cycle.clampedDay(dayOfCycle), monthOfCycle: cycle.clampedMonth(monthOfCycle),
+            accountID: accountID, isShared: isShared
         )
         guard await submitting(failure: "儲存失敗", {
             if let editingID {

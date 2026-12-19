@@ -24,4 +24,30 @@ struct TransactionCategoryTests {
         let selectable = Set(TransactionCategory.expenseCategories + TransactionCategory.incomeCategories)
         #expect(selectable.isDisjoint(with: TransactionCategory.systemCategories))
     }
+
+    @Test("可複製條件排除 4 種系統分類，一般支出、收入與舊自訂分類皆可複製")
+    func canDuplicateExcludesSystemCategories() {
+        func tx(_ type: TransactionType, _ category: TransactionCategory) -> Transaction {
+            Transaction(
+                id: TransactionID("tx-\(category.name)"),
+                accountID: AccountID("acc-1"),
+                accountName: "存款",
+                type: type,
+                category: category,
+                amount: Money(100),
+                note: "",
+                date: CalendarDay(year: 2026, month: 12, day: 19),
+                isShared: true,
+                recorderName: "小明"
+            )
+        }
+
+        #expect(tx(.expense, .dining).canDuplicate)
+        #expect(tx(.income, .salary).canDuplicate)
+        #expect(tx(.income, TransactionCategory("副業")).canDuplicate)
+
+        for systemCategory in TransactionCategory.systemCategories {
+            #expect(!tx(.expense, systemCategory).canDuplicate, "系統分類「\(systemCategory.name)」不可複製")
+        }
+    }
 }

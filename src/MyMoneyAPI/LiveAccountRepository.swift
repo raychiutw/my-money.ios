@@ -381,6 +381,9 @@ private struct BalanceSummaryDTO: Decodable {
     let ccUnbilled: Decimal
     let available: Decimal
     let monthlyFixed: Decimal
+    let settledMonthlyFixed: Decimal?
+    let baseRemainingMonthlyFixed: Decimal?
+    let catchupMonthlyAdd: Decimal?
     let remainingMonthlyFixed: Decimal?
     let monthlyGoals: Decimal
     let monthlyBudget: Decimal?
@@ -389,7 +392,9 @@ private struct BalanceSummaryDTO: Decodable {
     let disposable: Decimal
 
     var summary: BalanceSummary {
-        BalanceSummary(
+        let baseReserve: Money? = baseRemainingMonthlyFixed.map(Money.init)
+            ?? settledMonthlyFixed.map { Money(max(0, monthlyFixed - $0)) }
+        return BalanceSummary(
             cashTotal: Money(cashTotal ?? 0),
             bankBalanceTotal: Money(bankTotal),
             mainBankBalanceTotal: mainBankTotal.map(Money.init),
@@ -398,6 +403,8 @@ private struct BalanceSummaryDTO: Decodable {
             unbilledDebtTotal: Money(ccUnbilled),
             availableBalance: Money(available),
             monthlyAmortization: Money(monthlyFixed),
+            baseRecurringReserveThisMonth: baseReserve,
+            catchupMonthlyAdd: Money(catchupMonthlyAdd ?? 0),
             recurringReserveThisMonth: remainingMonthlyFixed.map(Money.init),
             monthlySavingsReserve: Money(monthlyGoals),
             monthlyBudget: Money(monthlyBudget ?? 0),

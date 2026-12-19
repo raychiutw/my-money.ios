@@ -33,6 +33,8 @@ public protocol TransactionForm: AnyObject, Observable {
     var isStructureLocked: Bool { get }
     var lockedNotice: String? { get }
     var lockedAccountName: String? { get }
+    /// 編輯模式且原交易可複製時為 `true`，於表單底部顯示「複製為新收支」（上游 `20285f4`）。
+    var canDuplicate: Bool { get }
     func prepare() async
     /// 開始新的一筆:記一筆清空帳戶、重設分類鎖定;編輯什麼都不做。只在 sheet 打開時呼叫一次。
     func startNewEntry()
@@ -46,6 +48,15 @@ public protocol TransactionForm: AnyObject, Observable {
     var selectedPresetID: RecurringItemID? { get set }
     /// 載入週期項目;失敗時不擋記帳。
     func loadRecurringPresets() async
+    /// 常用記帳選項（僅新增模式支援，上游 `b3c0a9e`、ADR-0049）。
+    var supportsQuickPresets: Bool { get }
+    var quickPresets: [QuickEntryPreset] { get }
+    var activeQuickPresetID: QuickEntryPresetID? { get }
+    var saveAsQuickPreset: Bool { get set }
+    var amountFocusToken: Int { get }
+    func loadQuickPresets() async
+    func applyQuickPreset(_ preset: QuickEntryPreset)
+    func makeQuickPresetsManager() -> QuickPresetsManagerModel?
     func save() async -> Bool
 }
 
@@ -55,10 +66,14 @@ extension TransactionEditorModel: TransactionForm {}
 /// 交易記錄的表單 sheet。「記一筆」的 model 每個 session 一份，下一筆會沿用上一筆的類型、分類、帳戶和公私帳。
 struct TransactionFormView<Model: TransactionForm>: View {
     @Bindable var model: Model
+    /// 編輯模式點擊「複製為新收支」時呼叫：由外層關閉編輯 sheet 後改以預填草稿開啟新增表單。
+    var onDuplicate: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var focusedField: Field?
     /// 這次打開有沒有開始過新的一筆:`.task` 在從帳戶清單頁返回時會再跑，重設只能做一次。
     @State private var didStartEntry = false
+    @State private var presetsManager: QuickPresetsManagerModel?
 
     private enum Field {
         case amount
@@ -75,6 +90,32 @@ struct TransactionFormView<Model: TransactionForm>: View {
                             .id(FormError.id)
                             .foregroundStyle(.red)
                             .accessibilityIdentifier("quickEntry.error")
+                    }
+                }
+
+                // 常用記帳選項（僅新增模式，上游 `b3c0a9e`、ADR-0049）：頂部橫向 CI 外框膠囊與管理入口。
+                if model.supportsQuickPresets {
+                    Section {
+                        VStack(alignment: .leading, spacing: 10) {
+                            quickPresetsHeader
+
+                            if !model.quickPresets.isEmpty {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(model.quickPresets) { preset in
+                                            QuickPresetCapsuleButton(
+                                                preset: preset,
+                                                isSelected: model.activeQuickPresetID == preset.id
+                                            ) {
+                                                model.applyQuickPreset(preset)
+                                            }
+                                        }
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 2)
                     }
                 }
 
@@ -195,6 +236,30 @@ struct TransactionFormView<Model: TransactionForm>: View {
                         )
                     }
                 }
+
+                // 同時存為常用記帳選項（預設關閉，僅新增模式顯示，ADR-0049）。
+                if model.supportsQuickPresets {
+                    Section {
+                        Toggle("同時存為常用記帳選項", isOn: $model.saveAsQuickPreset)
+                            .tint(Color.ciFill)
+                            .accessibilityIdentifier("quickEntry.saveAsQuickPreset")
+                    }
+                }
+
+                // 複製為新收支（僅編輯模式且原交易非系統分類時顯示，上游 `20285f4`）。
+                if model.canDuplicate, let onDuplicate {
+                    Section {
+                        Button {
+                            onDuplicate()
+                            dismiss()
+                        } label: {
+                            Label("複製為新收支", systemImage: "doc.on.doc")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .disabled(model.isSaving)
+                        .accessibilityIdentifier("transactionForm.duplicate")
+                    }
+                }
             }
             .navigationTitle(model.title)
             .inlineNavigationTitle()
@@ -229,6 +294,13 @@ struct TransactionFormView<Model: TransactionForm>: View {
             // 歷史另外載入:很慢或失敗都不影響記帳，只是少了歷史推薦。
             .task { await model.loadNoteHistory() }
             .task { await model.loadRecurringPresets() }
+            .task { await model.loadQuickPresets() }
+            .onChange(of: model.amountFocusToken) { _, _ in
+                focusedField = .amount
+            }
+            .sheet(item: $presetsManager) { manager in
+                QuickPresetsManagerView(model: manager)
+            }
             .onChange(of: model.categoryHintText) { _, hint in
                 if let hint {
                     AccessibilityNotification.Announcement(hint).post()
@@ -239,6 +311,33 @@ struct TransactionFormView<Model: TransactionForm>: View {
                 if let message {
                     AccessibilityNotification.Announcement(message).post()
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var quickPresetsHeader: some View {
+        let title = Label("常用記帳選項", systemImage: "bolt.fill")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+        let manage = GlassCapsuleButton(
+            title: model.quickPresets.isEmpty ? "設定常用" : "管理常用",
+            systemImage: model.quickPresets.isEmpty ? "plus" : "slider.horizontal.3"
+        ) {
+            presetsManager = model.makeQuickPresetsManager()
+        }
+        .accessibilityIdentifier("quickEntry.managePresets")
+
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                title
+                manage
+            }
+        } else {
+            HStack(spacing: 8) {
+                title
+                Spacer(minLength: 8)
+                manage
             }
         }
     }

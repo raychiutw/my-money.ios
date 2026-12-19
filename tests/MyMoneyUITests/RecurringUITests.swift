@@ -15,7 +15,7 @@ final class RecurringUITests: XCTestCase {
         XCTAssertTrue(row("每月週期淨額", value: "31,000 元", in: app).waitForExistence(timeout: 5), "沒有看到摘要")
         XCTAssertTrue(element(in: app, labelContaining: "週期支出每月平均 14,000 元").exists, "摘要的主數字不是週期支出每月平均")
         XCTAssertTrue(element(in: app, labelContaining: "每年 1 月 15 號扣款").exists, "扣款日沒有依週期描述(舊資料的繳費月份是 1)")
-        XCTAssertTrue(element(in: app, labelContaining: "年繳保費，週期支出 24,000 元").exists, "VoiceOver 沒有把週期支出念成一句")
+        XCTAssertTrue(element(in: app, labelContaining: "年繳保費，分類 保險稅費，週期支出 24,000 元").exists, "VoiceOver 沒有把週期支出念成一句")
         XCTAssertTrue(element(in: app, labelContaining: "換算每月平均 2,000 元").exists, "年繳項目沒有顯示每月平均")
         XCTAssertFalse(element(in: app, labelContaining: "未指定關聯帳戶").exists, "沒設帳戶時不該顯示「未指定關聯帳戶」")
 
@@ -69,7 +69,7 @@ final class RecurringUITests: XCTestCase {
         app.buttons["recurringEditor.save"].tap()
 
         XCTAssertTrue(
-            element(in: app, labelContaining: "保險費，週期支出 3,000 元，每季 (2/5/8/11月) 1 號扣款").waitForExistence(timeout: 5),
+            element(in: app, labelContaining: "保險費，分類 保險稅費，週期支出 3,000 元，每季 (2/5/8/11月) 1 號扣款").waitForExistence(timeout: 5),
             "卡片沒有寫出確切時程(扣款日預設 1 號)"
         )
     }

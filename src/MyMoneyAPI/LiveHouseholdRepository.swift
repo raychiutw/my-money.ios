@@ -57,9 +57,12 @@ public struct LiveHouseholdRepository: HouseholdRepository {
         try await client.sendForMessage("POST", "/households/advances/\(id.rawValue)/unlink") ?? "已解除報銷，該筆明細已退回待報銷"
     }
 
-    public func updateReimbursement(_ id: TransactionID, accountID: AccountID, amount: Money, date: CalendarDay, note: String) async throws {
+    public func updateReimbursement(
+        _ id: TransactionID, accountID: AccountID, amount: Money, date: CalendarDay, note: String, direction: ReimbursementDirection
+    ) async throws {
         try await client.send("PUT", "/transactions/\(id.rawValue)", body: ReimbursementUpdateBody(
-            accountID: accountID.rawValue, amount: amount.amount, note: note, date: date.iso
+            accountID: accountID.rawValue, amount: amount.amount, note: note, date: date.iso,
+            type: direction == .return ? "expense" : "income"
         ))
     }
 
@@ -121,9 +124,12 @@ private struct AdvanceDTO: Decodable {
         let createdAt: String?
         /// 上游 `2fdc890` 起的欄位;舊的回應沒有。
         let accountID: String?
+        /// 上游 `0a696ff` 起的欄位(`income`/`expense` 與 `disburse`/`return`);舊的回應沒有。
+        let type: String?
+        let direction: String?
 
         enum CodingKeys: String, CodingKey {
-            case id, date, amount, note
+            case id, date, amount, note, type, direction
             case accountName = "account_name"
             case createdAt = "created_at"
             case accountID = "account_id"
@@ -168,10 +174,11 @@ private struct AdvanceDTO: Decodable {
             advanceItems: try (advanceItems ?? []).map { try Self.item($0) },
             reimbursementItems: try (reimbursementItems ?? []).map { item in
                 guard let date = CalendarDay(iso: item.date) else { throw RepositoryError.unreadableResponse }
+                let direction: ReimbursementDirection = (item.direction == "return" || item.type == "expense") ? .return : .disburse
                 return ReimbursementItem(
                     id: TransactionID(item.id), date: date, amount: Money(item.amount), note: item.note ?? "",
                     accountName: item.accountName, recordedAt: RecordedTime.date(fromBackend: item.createdAt),
-                    accountID: item.accountID.map(AccountID.init)
+                    accountID: item.accountID.map(AccountID.init), direction: direction
                 )
             },
             // 可收款帳戶只有銀行存款帳戶和現金錢包;其他類型(信用卡或不認得的)略過那一筆。
@@ -246,9 +253,10 @@ private struct ReimburseBody: Encodable {
     let note: String
     /// 勾選的代墊明細;沒勾選時整個欄位不送(後端有容錯)。
     let advanceIDs: [String]?
+    let direction: String
 
     enum CodingKeys: String, CodingKey {
-        case amount, date, note
+        case amount, date, note, direction
         case advanceIDs = "advance_ids"
         case targetUserID = "target_user_id"
         case fromAccountID = "from_account_id"
@@ -263,6 +271,7 @@ private struct ReimburseBody: Encodable {
         amount = reimbursement.amount.amount
         date = reimbursement.date.iso
         note = reimbursement.note
+        direction = reimbursement.direction.rawValue
     }
 }
 
@@ -311,13 +320,13 @@ private struct InvitationDTO: Decodable {
     }
 }
 
-/// 修改撥款沖帳紀錄的 `PUT /transactions/:id`:類型、分類、歸屬固定(成對系統紀錄不接受改這些,上游 ADR 0031)。
+/// 修改撥款或繳回沖帳紀錄的 `PUT /transactions/:id`:類型依方向固定(`income` 或 `expense`),分類與歸屬固定(成對系統紀錄不接受改這些,上游 ADR 0031、`0a696ff`)。
 private struct ReimbursementUpdateBody: Encodable {
     let accountID: String
     let amount: Decimal
     let note: String
     let date: String
-    let type = "income"
+    let type: String
     let category = "公帳代墊報銷"
     let isShared = 0
 

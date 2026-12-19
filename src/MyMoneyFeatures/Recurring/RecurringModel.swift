@@ -195,12 +195,15 @@ public final class RecurringModel: Alerting {
     /// 準備金池;舊的後端沒有時是 `nil`(摘要維持原樣)。
     public var reservePool: RecurringReservePool? { amortization.pool }
 
-    /// 摘要裡本月待預留以外的列;追補與缺口大於 0 才列，缺口用警示色。全部是後端的值。
+    /// 摘要裡本月預留以外的列;不足平攤與缺口大於 0 才列且用警示色。全部是後端的值。
     public var reservePoolRows: [ReservePoolRow] {
         guard let pool = reservePool else { return [] }
-        var rows = [ReservePoolRow(title: "每月平均", amount: monthlyExpense)]
-        if pool.catchupMonthlyAdd > .zero { rows.append(ReservePoolRow(title: "預留不足追補", amount: pool.catchupMonthlyAdd)) }
+        var rows: [ReservePoolRow] = []
+        if pool.catchupMonthlyAdd > .zero {
+            rows.append(ReservePoolRow(title: "不足平攤", amount: pool.catchupMonthlyAdd, isWarning: true))
+        }
         rows += [
+            ReservePoolRow(title: "每月平均", amount: monthlyExpense),
             ReservePoolRow(title: "一年內週期支出", amount: pool.annualTotalExpense),
             ReservePoolRow(title: "已繳", amount: pool.annualSettledExpense),
             ReservePoolRow(title: "尚待支付", amount: pool.annualRemainingExpense),
@@ -212,17 +215,26 @@ public final class RecurringModel: Alerting {
         return rows
     }
 
-    /// 長週期項目列上的準備金提示(沒繳時):應留準備金、前期預留不足往後平攤、調整後本月應預留(有追補時)。
+    /// 長週期項目列上的準備金提示(沒繳時):應留準備金、本月預留，以及不足平攤大於 0 時才拆出顯示。
     public func reserveNotes(for item: RecurringItem) -> [String] {
         guard let settlement = settlement(for: item), !settlement.isSettled, let fund = settlement.sinkingFund,
               fund.accumulatedFund > .zero
         else { return [] }
-        var notes = ["應留準備金 \(fund.accumulatedFund.formatted())(已累 \(fund.accumulatedMonths) 個月)"]
+        let baseReserve: Money = if let base = settlement.baseRemainingMonthlyShare {
+            base
+        } else if let remaining = settlement.remainingMonthlyShare {
+            Money(max(.zero, remaining.amount - fund.catchupMonthlyAdd.amount))
+        } else {
+            settlement.monthlyShare
+        }
+        var notes = [
+            "應留準備金 \(fund.accumulatedFund.formatted())(已累 \(fund.accumulatedMonths) 個月)",
+            "本月預留 \(baseReserve.formatted())",
+        ]
         if fund.catchupMonthlyAdd > .zero {
             notes.append(
-                "預留不足 \(fund.shortfall.formatted())・往後平攤 \(fund.remainingMonthsToDue) 個月(+\(fund.catchupMonthlyAdd.formatted())／月)"
+                "不足平攤 \(fund.catchupMonthlyAdd.formatted())(缺口 \(fund.shortfall.formatted())・平攤 \(fund.remainingMonthsToDue) 個月)"
             )
-            if let remaining = settlement.remainingMonthlyShare { notes.append("本月應預留 \(remaining.formatted())") }
         }
         return notes
     }
@@ -299,6 +311,11 @@ extension RecurringItem {
         type == .expense && cycle != .monthly
     }
 
+    /// 列的第 2 行(副標行):將分類併入時程，例如「居家水電・每月 5 號扣款」，不額外拉高列高(上游 `a90d2b7`,#398)。
+    public var subtitleText: String {
+        "\(category.name)・\(scheduleText)"
+    }
+
     /// 列的「建立者・歸屬」,例如「小美・家庭公帳」;自己建立的也顯示。不知道建立者時只有歸屬。
     public var ownerText: String {
         [ownerName, OwnershipName.title(isShared: isShared)].compactMap { $0 }.joined(separator: "・")
@@ -312,12 +329,12 @@ extension RecurringItem {
         showsMonthlyAmortization ? "\(monthlyAmortization.formatted())／月" : nil
     }
 
-    /// VoiceOver 把整列念成一句，例如「年繳保費，週期支出 24,000 元，每年 1 月 15 號扣款，換算每月平均 2,000 元」。
+    /// VoiceOver 把整列念成一句，例如「年繳保費，分類 保險稅費，週期支出 24,000 元，每年 1 月 15 號扣款，個人私帳，換算每月平均 2,000 元」。
     public var spokenText: String { spokenText(monthlyShare: nil) }
 
     /// 同上;換算每月平均有後端的 `monthly_share` 時用它。
     func spokenText(monthlyShare: Money?) -> String {
-        var parts = [name, "\(type == .income ? "週期收入" : "週期支出") \(amount.spokenText)", scheduleText]
+        var parts = [name, "分類 \(category.name)", "\(type == .income ? "週期收入" : "週期支出") \(amount.spokenText)", scheduleText]
         if let ownerName { parts.append("建立者 \(ownerName)") }
         parts.append(OwnershipName.title(isShared: isShared))
         if let accountText { parts.append("帳戶 \(accountText)") }

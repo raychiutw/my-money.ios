@@ -305,7 +305,7 @@ extension HouseholdScreen {
                 Button("明細", systemImage: "list.bullet.rectangle") { path.append(MemberRoute(memberID: memberID)) }
                     .accessibilityIdentifier("household.menu.details")
             case .reimburse:
-                Button("沖銷", systemImage: "arrow.left.arrow.right") {
+                Button(advance.map { model.reimburseActionTitle(for: $0) } ?? Terms.reimburse, systemImage: "arrow.left.arrow.right") {
                     if let advance { reimbursement = model.makeReimbursement(for: advance) }
                 }
                 .accessibilityIdentifier("household.menu.reimburse")

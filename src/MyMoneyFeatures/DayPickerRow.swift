@@ -12,6 +12,8 @@ struct DayPickerRow: View {
     @Binding var day: CalendarDay
     /// 最早可選的一天(迄日不早於起日);沒有就不限。
     var minimum: CalendarDay?
+    /// 最晚可選的一天(例如 PAT 自訂效期上限);沒有就不限。
+    var maximum: CalendarDay?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
@@ -34,9 +36,14 @@ struct DayPickerRow: View {
     @ViewBuilder
     private func picker(style: some DatePickerStyle) -> some View {
         Group {
-            if let minimum {
-                DatePicker(title, selection: date, in: minimum.startOfDay..., displayedComponents: .date)
-            } else {
+            switch (minimum, maximum) {
+            case let (min?, max?):
+                DatePicker(title, selection: date, in: min.startOfDay...max.startOfDay, displayedComponents: .date)
+            case let (min?, nil):
+                DatePicker(title, selection: date, in: min.startOfDay..., displayedComponents: .date)
+            case let (nil, max?):
+                DatePicker(title, selection: date, in: ...max.startOfDay, displayedComponents: .date)
+            case (nil, nil):
                 DatePicker(title, selection: date, displayedComponents: .date)
             }
         }

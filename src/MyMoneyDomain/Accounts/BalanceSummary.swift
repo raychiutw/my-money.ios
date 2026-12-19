@@ -24,7 +24,13 @@ public struct BalanceSummary: Hashable, Sendable {
     /// 週期支出的分攤平滑(每月)。
     public let monthlyAmortization: Money
 
-    /// 週期支出本月待預留(上游 ADR 0047、0048 的 `remainingMonthlyFixed`):扣掉本期已繳、加上預留不足追補，
+    /// 週期支出本月預留(上游 `38216c8` 的 `baseRemainingMonthlyFixed`):扣掉本期已繳、尚未加上不足平攤的基本預留。
+    public let baseRecurringReserveThisMonth: Money
+
+    /// 週期支出不足平攤(上游 ADR 0047、0048、`38216c8` 的 `catchupMonthlyAdd`):預留金總數低於前期應有水位而攤進本月的追補額。
+    public let catchupMonthlyAdd: Money
+
+    /// 週期支出本月待預留(上游 ADR 0047、0048 的 `remainingMonthlyFixed`):本月預留加上不足平攤，
     /// 真實可支配現金扣的是它，不是每月平均。
     public let recurringReserveThisMonth: Money
 
@@ -40,7 +46,7 @@ public struct BalanceSummary: Hashable, Sendable {
     /// 本月剩餘預算(`remainingBudget`,最小 0):還沒花掉的預算，真實可支配現金也先扣掉。
     public let remainingBudget: Money
 
-    /// 真實可支配現金(Disposable Cash):淨可用餘額 − 預留金 − 週期支出本月待預留 − 儲蓄目標每月預留 − 本月剩餘預算，後端算好。
+    /// 真實可支配現金(Disposable Cash):淨可用餘額 − 預留金 − 本月預留 − 不足平攤 − 儲蓄目標每月預留 − 本月剩餘預算，後端算好。
     public let disposableCash: Money
 
     public init(
@@ -52,6 +58,8 @@ public struct BalanceSummary: Hashable, Sendable {
         unbilledDebtTotal: Money,
         availableBalance: Money,
         monthlyAmortization: Money,
+        baseRecurringReserveThisMonth: Money? = nil,
+        catchupMonthlyAdd: Money = .zero,
         recurringReserveThisMonth: Money? = nil,
         monthlySavingsReserve: Money,
         monthlyBudget: Money = .zero,
@@ -64,7 +72,11 @@ public struct BalanceSummary: Hashable, Sendable {
         // 舊的回應沒有拆分：全部當主帳戶;沒有本月待預留就是每月平均(上游 ADR 0047 之前可支配現金扣的就是它)。
         self.mainBankBalanceTotal = mainBankBalanceTotal ?? bankBalanceTotal
         self.reserveBalanceTotal = reserveBalanceTotal
-        self.recurringReserveThisMonth = recurringReserveThisMonth ?? monthlyAmortization
+        let resolvedRemaining = recurringReserveThisMonth ?? monthlyAmortization
+        self.recurringReserveThisMonth = resolvedRemaining
+        self.catchupMonthlyAdd = catchupMonthlyAdd
+        self.baseRecurringReserveThisMonth = baseRecurringReserveThisMonth
+            ?? Money(max(.zero, resolvedRemaining.amount - catchupMonthlyAdd.amount))
         self.monthlyBudget = monthlyBudget
         self.monthSpent = monthSpent
         self.remainingBudget = remainingBudget

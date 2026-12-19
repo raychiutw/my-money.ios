@@ -235,9 +235,9 @@ final class AccountsUITests: XCTestCase {
     func testBankRowOpensDetailWithMoreMenu() throws {
         let app = XCUIApplication.launchUITesting(signedIn: true)
         app.tabBars.buttons["帳戶"].tap()
-        let row = app.buttons["accounts.row.sample-bank"]
-        XCTAssertTrue(ScrollSupport.revealFully(row, in: app), "帳戶頁沒有活存帳戶列")
-        row.tap()
+        let bankRow = app.buttons["accounts.row.sample-bank"]
+        XCTAssertTrue(ScrollSupport.revealFully(bankRow, in: app), "帳戶頁沒有活存帳戶列")
+        bankRow.tap()
 
         XCTAssertTrue(app.navigationBars["iOS 測試存款"].waitForExistence(timeout: 3), "點活存帳戶沒有進詳細頁")
         XCTAssertFalse(app.textFields["accountEditor.name"].exists, "點活存帳戶不該直接開編輯器")
@@ -248,6 +248,55 @@ final class AccountsUITests: XCTestCase {
         for item in ["轉帳", "編輯", "刪除"] {
             XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 3), "⋯ 選單沒有「\(item)」")
         }
+    }
+
+    /// 活存帳戶詳細頁顯示月度明細、當月小計與月份切換(#400)：本月列出該帳戶的收支與總收入／總支出／淨變動小計，
+    /// 切到上一月顯示空狀態，再切回本月恢復明細。
+    @MainActor
+    func testBankDetailShowsMonthlyStatementSummaryAndSwitchesMonth() throws {
+        let app = XCUIApplication.launchUITesting(signedIn: true)
+        app.tabBars.buttons["帳戶"].tap()
+        let bankRow = app.buttons["accounts.row.sample-bank"]
+        XCTAssertTrue(ScrollSupport.revealFully(bankRow, in: app), "帳戶頁沒有活存帳戶列")
+        bankRow.tap()
+
+        XCTAssertTrue(app.navigationBars["iOS 測試存款"].waitForExistence(timeout: 3), "點活存帳戶沒有進詳細頁")
+
+        let monthTitle = app.buttons["accountDetail.statement.month.title"]
+        XCTAssertTrue(ScrollSupport.revealFully(monthTitle, in: app), "詳細頁沒有月度明細的月份切換")
+        let currentMonthText = monthTitle.value as? String
+
+        // 當月小計：總收入 $45,000、總支出 $5,120、淨變動 +$39,880（3 筆）
+        let summaryFirstTile = app.descendants(matching: .any).matching(identifier: "accountDetail.statement.summary").firstMatch
+        XCTAssertTrue(ScrollSupport.revealFully(summaryFirstTile, in: app), "詳細頁沒有當月小計區塊")
+        XCTAssertTrue(row("總收入", value: "45,000 元", in: app).exists, "當月小計沒有總收入 45,000 元")
+        XCTAssertTrue(row("總支出", value: "5,120 元", in: app).exists, "當月小計沒有總支出 5,120 元")
+        XCTAssertTrue(row("淨變動", value: "39,880 元，3 筆", in: app).exists, "當月小計沒有淨變動 39,880 元，3 筆")
+
+        // 該帳戶本月明細存在，且不含其他帳戶（信用卡）的耳機交易
+        let lunchRow = app.descendants(matching: .any).matching(identifier: "accountDetail.statement.row.sample-lunch").firstMatch
+        XCTAssertTrue(ScrollSupport.revealFully(lunchRow, in: app), "活存詳細頁沒有顯示本月的午餐明細")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "accountDetail.statement.row.sample-headphones").firstMatch.exists, "活存詳細頁不應混入信用卡的耳機明細")
+
+        // 切到上一月：月份文字改變、明細清空顯示空狀態
+        let previousButton = app.buttons["accountDetail.statement.month.previous"]
+        for _ in 0..<5 where !(previousButton.exists && previousButton.isHittable) { app.swipeDown() }
+        XCTAssertTrue(previousButton.exists, "找不到上一月按鈕")
+        previousButton.tap()
+
+        XCTAssertNotEqual(monthTitle.value as? String, currentMonthText, "點上一月後月份文字沒有改變")
+        let empty = app.descendants(matching: .any).matching(identifier: "accountDetail.statement.empty").firstMatch
+        XCTAssertTrue(ScrollSupport.revealFully(empty, in: app), "上一月沒有明細時沒有顯示空狀態")
+        XCTAssertFalse(lunchRow.exists, "切到上一月後不應再顯示本月的午餐明細")
+
+        // 切回本月：恢復當月明細
+        let nextButton = app.buttons["accountDetail.statement.month.next"]
+        for _ in 0..<5 where !(nextButton.exists && nextButton.isHittable) { app.swipeDown() }
+        XCTAssertTrue(nextButton.isEnabled, "在上一月時下一月按鈕應該可點")
+        nextButton.tap()
+
+        XCTAssertEqual(monthTitle.value as? String, currentMonthText, "點下一月後沒有回到原本月份")
+        XCTAssertTrue(ScrollSupport.revealFully(lunchRow, in: app), "切回本月後沒有恢復午餐明細")
     }
 
     /// 轉帳：焦點在備註欄時，按鍵盤上的「完成」會收起鍵盤(#61)。

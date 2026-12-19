@@ -141,6 +141,7 @@ struct MyMoneyApp: App {
                 includeLongRows: arguments.contains("-uiTestingLongRows")
             ) + manyTransactions)
             let recurring = InMemoryRecurringRepository.sample(includesFamilyEntries: includesFamily)
+            let quickPresets = InMemoryQuickEntryPresetRepository.sample()
             let goals = InMemorySavingsGoalRepository.sample()
             // 截圖巡覽要看 16 種分類的圓餅圖，其他 UI 測試用預設的 3 種。
             let statistics = arguments.contains("-uiTestingManyCategories")
@@ -174,15 +175,17 @@ struct MyMoneyApp: App {
                 }
             }
             let bot = InMemoryBotRepository.sample()
-            let security = InMemoryAccountSecurityRepository.sample()
+            let security = InMemoryAccountSecurityRepository.sample(includeThirdParty: true)
             let passkeys = InMemoryPasskeyRepository.sample()
+            let personalAccessTokens = InMemoryPersonalAccessTokenRepository.sample()
             signedIn = SignedInScreens { user in
                 MainScreens(
                     currentUser: user.id,
                     accountRepository: accounts, transactionRepository: transactions, recurringRepository: recurring,
+                    quickEntryPresetRepository: quickPresets,
                     savingsGoalRepository: goals, statisticsRepository: statistics, forecastRepository: forecast,
                     householdRepository: household, botRepository: bot, accountSecurityRepository: security,
-                    passkeyRepository: passkeys, defaults: defaults
+                    passkeyRepository: passkeys, personalAccessTokenRepository: personalAccessTokens, defaults: defaults
                 )
             }
             copiedFeedbackOverride = .seconds(30)
@@ -223,6 +226,7 @@ struct MyMoneyApp: App {
         let accounts = LiveAccountRepository(client: client)
         let transactions = LiveTransactionRepository(client: client)
         let recurring = LiveRecurringRepository(client: client)
+        let quickPresets = LiveQuickEntryPresetRepository(client: client)
         let goals = LiveSavingsGoalRepository(client: client)
         let statistics = LiveStatisticsRepository(client: client)
         let forecast = LiveForecastRepository(client: client)
@@ -230,15 +234,17 @@ struct MyMoneyApp: App {
         let bot = LiveBotRepository(client: client)
         let security = LiveAccountSecurityRepository(client: client)
         let passkeys = LivePasskeyRepository(client: client, authenticator: passkeyAuthenticator)
+        let personalAccessTokens = LivePersonalAccessTokenRepository(client: client)
         // 登入後的畫面 model:每次有人登入時重建一份(見 `SignedInScreens`),
         // 資料版本也是每個 session 一份，這個 session 的所有畫面共用。
         signedIn = SignedInScreens { user in
             MainScreens(
                 currentUser: user.id,
                 accountRepository: accounts, transactionRepository: transactions, recurringRepository: recurring,
+                quickEntryPresetRepository: quickPresets,
                 savingsGoalRepository: goals, statisticsRepository: statistics, forecastRepository: forecast,
                 householdRepository: household, botRepository: bot, accountSecurityRepository: security,
-                passkeyRepository: passkeys
+                passkeyRepository: passkeys, personalAccessTokenRepository: personalAccessTokens
             )
         }
         copiedFeedbackOverride = nil

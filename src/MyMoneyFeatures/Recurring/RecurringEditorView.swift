@@ -47,6 +47,19 @@ struct RecurringEditorView: View {
                         focus: $focusedField, equals: .amount, identifier: "recurringEditor.amount"
                     )
                     .tapToFocus($focusedField, equals: .amount)
+                } footer: {
+                    if let hint = model.categoryHintText {
+                        Label(hint, systemImage: "sparkles")
+                            .accessibilityIdentifier("recurringEditor.categoryHint")
+                    }
+                }
+
+                // 標準分類(上游 `a90d2b7`,#398):全部攤開成格，點一下就選(ADR-0004、#89)。
+                Section("分類") {
+                    CategoryGrid(
+                        categories: model.categories,
+                        selection: Binding(get: { model.category }, set: { model.chooseCategory($0) })
+                    )
                 }
 
                 // 週期只有 6 個選項:內嵌選擇列，點一下就選(ADR-0004、#91)。
@@ -113,6 +126,11 @@ struct RecurringEditorView: View {
             }
             .keyboardDismissal(clearing: $focusedField)
             .task { await model.prepare() }
+            .onChange(of: model.categoryHintText) { _, hint in
+                if let hint {
+                    AccessibilityNotification.Announcement(hint).post()
+                }
+            }
             .revealsError(model.errorMessage, clearing: $focusedField)
             .onChange(of: model.errorMessage) { _, message in
                 if let message {

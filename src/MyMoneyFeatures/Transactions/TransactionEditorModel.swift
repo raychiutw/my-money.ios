@@ -76,6 +76,9 @@ public final class TransactionEditorModel: Submitting, JointAccountGuarded {
     /// 成對系統紀錄(上游 ADR 0031):帳戶、分類、收支方向鎖定,只有金額、日期、備註能改;一般交易沒有鎖。
     public var isStructureLocked: Bool { locked != nil }
 
+    /// 編輯模式且原交易非系統分類時，於表單底部提供「複製為新收支」（上游 `20285f4`）。
+    public var canDuplicate: Bool { !isStructureLocked }
+
     /// 鎖定的帳戶名稱:來自交易本身,表單一打開(帳戶清單還沒載入)就有。
     public var lockedAccountName: String? { isStructureLocked ? lockedAccountDisplay : nil }
 
@@ -107,6 +110,19 @@ public final class TransactionEditorModel: Submitting, JointAccountGuarded {
     }
 
     public func loadRecurringPresets() async {}
+
+    /// 編輯模式不顯示常用記帳選項與「同時存為常用記帳選項」。
+    public var supportsQuickPresets: Bool { false }
+    public var quickPresets: [QuickEntryPreset] { [] }
+    public var activeQuickPresetID: QuickEntryPresetID? { nil }
+    public var saveAsQuickPreset: Bool {
+        get { false }
+        set {}
+    }
+    public var amountFocusToken: Int { 0 }
+    public func loadQuickPresets() async {}
+    public func applyQuickPreset(_ preset: QuickEntryPreset) {}
+    public func makeQuickPresetsManager() -> QuickPresetsManagerModel? { nil }
 
     @ObservationIgnored private let recordedAt: Date?
     @ObservationIgnored private let updatedAt: Date?

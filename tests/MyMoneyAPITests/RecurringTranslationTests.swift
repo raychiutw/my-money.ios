@@ -279,6 +279,7 @@ struct RecurringTranslationTests {
         #expect(rent.settledAmount == Money(12000))
         #expect(rent.monthlyShare == Money(12000))
         #expect(rent.remainingMonthlyShare == .zero)
+        #expect(rent.baseRemainingMonthlyShare == .zero)
         #expect(rent.sinkingFund == nil, "每月項目沒有準備金")
         let insurance = try #require(amortization.settlements[RecurringItemID("d7cb10c9-1937-46bd-89d3-9d503753f14e")])
         #expect(!insurance.isSettled)
@@ -314,36 +315,38 @@ struct RecurringTranslationTests {
         #expect(json["month"] as? String == "2026-12")
     }
 
-    /// 上游的取消已繳(`settled: false`)在 prod 一律回 500(疑似 D1 的 LIKE 樣式長度上限);
-    /// 改用預測的單筆已繳逐一取消後端寫入的兩個 key(月份 key 與當月扣款日 key),見 parity。
-    @Test("取消本期已繳：改送兩次 POST /forecast/settle,月份 key 與當月扣款日 key(扣款日超過月底時是月底)")
+    @Test("取消本期已繳:直接送 POST /recurring/:id/settle {settled: false, month}(上游 c94fa2f 已修復 #259)")
     func unsettle() async throws {
-        try stub.reply(status: 200, fixture: "forecast-settle-off.json")
+        try stub.reply(status: 200, fixture: "recurring-unsettle.json")
 
-        try await repository.setSettled(false, for: rent(day: 31), month: CalendarMonth(year: 2026, month: 11))
+        try await repository.setSettled(false, for: rent(day: 31), month: CalendarMonth(year: 2026, month: 12))
 
-        #expect(stub.requests.count == 2)
-        #expect(stub.requests.allSatisfy { $0.url?.path() == "/forecast/settle" })
-        let keys = try stub.requests.map { try body($0)["event_key"] as? String }
-        #expect(keys == ["recurring:46105044-a9d2-4e49-bf37-215361aabf32:2026-11", "recurring:46105044-a9d2-4e49-bf37-215361aabf32:2026-11-30"])
-        #expect(try stub.requests.allSatisfy { try body($0)["settled"] as? Bool == false })
+        #expect(stub.requests.count == 1)
+        let request = try #require(stub.requests.first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path() == "/recurring/46105044-a9d2-4e49-bf37-215361aabf32/settle")
+        let json = try body(request)
+        #expect(json["settled"] as? Bool == false)
+        #expect(json["month"] as? String == "2026-12")
     }
 
-    @Test("取消每週項目的本期已繳:月份 key 加上本月每一個那個星期幾的日期 key(預測頁可以逐週勾)")
+    @Test("取消每週項目的本期已繳:一樣直接送一次 POST /recurring/:id/settle")
     func unsettleWeekly() async throws {
-        try stub.reply(status: 200, fixture: "forecast-settle-off.json")
+        try stub.reply(status: 200, fixture: "recurring-unsettle.json")
         let friday = RecurringItem(
-            id: RecurringItemID("weekly-id"), name: "早餐", type: .expense, amount: Money(700), cycle: .weekly, dayOfCycle: 5,
-            accountID: nil, accountName: nil
+            id: RecurringItemID("46105044-a9d2-4e49-bf37-215361aabf32"), name: "早餐", type: .expense, amount: Money(700), cycle: .weekly,
+            dayOfCycle: 5, accountID: nil, accountName: nil
         )
 
         try await repository.setSettled(false, for: friday, month: CalendarMonth(year: 2026, month: 12))
 
-        let keys = try stub.requests.map { try body($0)["event_key"] as? String }
-        #expect(keys == [
-            "recurring:weekly-id:2026-12", "recurring:weekly-id:2026-12-04", "recurring:weekly-id:2026-12-11",
-            "recurring:weekly-id:2026-12-18", "recurring:weekly-id:2026-12-25",
-        ])
+        #expect(stub.requests.count == 1)
+        let request = try #require(stub.requests.first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path() == "/recurring/46105044-a9d2-4e49-bf37-215361aabf32/settle")
+        let json = try body(request)
+        #expect(json["settled"] as? Bool == false)
+        #expect(json["month"] as? String == "2026-12")
     }
 
     @Test("找不到項目時原樣傳遞後端訊息")
@@ -364,15 +367,32 @@ struct RecurringTranslationTests {
         let amortization = try await repository.amortization(scope: .all)
 
         #expect(amortization.pool == RecurringReservePool(
-            remainingMonthlyExpense: Money(24000), catchupMonthlyAdd: Money(10000), accumulatedSinkingFund: Money(22000),
-            actualReserveBalance: .zero, reserveShortfall: Money(20000), annualTotalExpense: Money(168000),
-            annualSettledExpense: .zero, annualRemainingExpense: Money(168000)
+            baseRemainingMonthlyExpense: Money(14000), remainingMonthlyExpense: Money(24000), catchupMonthlyAdd: Money(10000),
+            accumulatedSinkingFund: Money(22000), actualReserveBalance: .zero, reserveShortfall: Money(20000),
+            annualTotalExpense: Money(168000), annualSettledExpense: .zero, annualRemainingExpense: Money(168000)
         ))
         let insurance = try #require(amortization.settlements[RecurringItemID("d7cb10c9-1937-46bd-89d3-9d503753f14e")])
         #expect(insurance.sinkingFund == RecurringSinkingFund(
             accumulatedMonths: 11, accumulatedFund: Money(22000), shortfall: Money(20000), catchupMonthlyAdd: Money(10000),
             remainingMonthsToDue: 2
         ))
+        #expect(insurance.baseRemainingMonthlyShare == Money(2000), "舊回應沒有 base_remaining_monthly_share 時安全回退")
+        #expect(insurance.remainingMonthlyShare == Money(12000))
+    }
+
+    @Test("上游 38216c8:讀出 base_remaining_monthly_expense 與每一項的 base_remaining_monthly_share")
+    func reservePoolSplitBaseAndCatchup() async throws {
+        try stub.reply(status: 200, fixture: "recurring-amortize-split.json")
+
+        let amortization = try await repository.amortization(scope: .all)
+
+        #expect(amortization.pool?.baseRemainingMonthlyExpense == Money(14000))
+        #expect(amortization.pool?.catchupMonthlyAdd == Money(10000))
+        #expect(amortization.pool?.remainingMonthlyExpense == Money(24000))
+        let rent = try #require(amortization.settlements[RecurringItemID("46105044-a9d2-4e49-bf37-215361aabf32")])
+        #expect(rent.baseRemainingMonthlyShare == Money(12000))
+        let insurance = try #require(amortization.settlements[RecurringItemID("d7cb10c9-1937-46bd-89d3-9d503753f14e")])
+        #expect(insurance.baseRemainingMonthlyShare == Money(2000))
         #expect(insurance.remainingMonthlyShare == Money(12000))
     }
 
@@ -394,6 +414,56 @@ struct RecurringTranslationTests {
     func noPool() async throws {
         try stub.reply(status: 200, fixture: "recurring-amortize.json")
         #expect(try await repository.amortization(scope: .all).pool == nil)
+    }
+
+    // MARK: 標準分類(上游 `a90d2b7`,#398)
+
+    @Test("讀到標準分類(category):新項目解碼出指定分類，舊項目為「其他」")
+    func decodesCategory() async throws {
+        try stub.reply(status: 200, fixture: "recurring-list-with-category.json")
+
+        let items = try await repository.items(scope: .all)
+
+        try #require(items.count == 4)
+        let streaming = try #require(items.first { $0.name == "iOS 測試串流" })
+        #expect(streaming.category == TransactionCategory("數位訂閱"))
+        let rent = try #require(items.first { $0.name == "房租" })
+        #expect(rent.category == .other)
+    }
+
+    @Test("舊的回應沒有 category 欄位時預設為「其他」")
+    func missingCategoryDefaultsToOther() async throws {
+        try stub.reply(status: 200, fixture: "recurring-list.json")
+
+        let items = try await repository.items(scope: .all)
+
+        try #require(items.count == 3)
+        #expect(items.allSatisfy { $0.category == .other })
+    }
+
+    @Test("新增與更新都送 category;無效分類時原樣傳遞後端 400 訊息")
+    func sendsCategoryOnCreateAndUpdate() async throws {
+        try stub.reply(status: 201, fixture: "recurring-create-with-category.json")
+        try await repository.create(RecurringDraft(
+            name: "iOS 測試串流", type: .expense, category: TransactionCategory("數位訂閱"),
+            amount: Money(390), cycle: .monthly, dayOfCycle: 10, accountID: nil
+        ))
+        #expect(try body(stub.requests.last)["category"] as? String == "數位訂閱")
+
+        try stub.reply(status: 200, fixture: "recurring-update-category.json")
+        try await repository.update(RecurringItemID("558f8370-259b-43f2-94a5-42e54d9b83ef"), with: RecurringDraft(
+            name: "iOS 測試串流", type: .expense, category: TransactionCategory("居家水電"),
+            amount: Money(390), cycle: .monthly, dayOfCycle: 10, accountID: nil
+        ))
+        #expect(try body(stub.requests.last)["category"] as? String == "居家水電")
+
+        try stub.reply(status: 400, fixture: "recurring-create-invalid-category.json")
+        await #expect(throws: RepositoryError.rejected("分類不屬於對應收支類型之標準分類")) {
+            try await repository.create(RecurringDraft(
+                name: "iOS 測試錯誤分類", type: .expense, category: .salary,
+                amount: Money(100), cycle: .monthly, dayOfCycle: 1, accountID: nil
+            ))
+        }
     }
 }
 
