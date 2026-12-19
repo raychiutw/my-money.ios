@@ -311,6 +311,11 @@ extension RecurringItem {
         type == .expense && cycle != .monthly
     }
 
+    /// 列的第 2 行(副標行):將分類併入時程，例如「居家水電・每月 5 號扣款」，不額外拉高列高(上游 `a90d2b7`,#398)。
+    public var subtitleText: String {
+        "\(category.name)・\(scheduleText)"
+    }
+
     /// 列的「建立者・歸屬」,例如「小美・家庭公帳」;自己建立的也顯示。不知道建立者時只有歸屬。
     public var ownerText: String {
         [ownerName, OwnershipName.title(isShared: isShared)].compactMap { $0 }.joined(separator: "・")
@@ -324,12 +329,12 @@ extension RecurringItem {
         showsMonthlyAmortization ? "\(monthlyAmortization.formatted())／月" : nil
     }
 
-    /// VoiceOver 把整列念成一句，例如「年繳保費，週期支出 24,000 元，每年 1 月 15 號扣款，換算每月平均 2,000 元」。
+    /// VoiceOver 把整列念成一句，例如「年繳保費，分類 保險稅費，週期支出 24,000 元，每年 1 月 15 號扣款，個人私帳，換算每月平均 2,000 元」。
     public var spokenText: String { spokenText(monthlyShare: nil) }
 
     /// 同上;換算每月平均有後端的 `monthly_share` 時用它。
     func spokenText(monthlyShare: Money?) -> String {
-        var parts = [name, "\(type == .income ? "週期收入" : "週期支出") \(amount.spokenText)", scheduleText]
+        var parts = [name, "分類 \(category.name)", "\(type == .income ? "週期收入" : "週期支出") \(amount.spokenText)", scheduleText]
         if let ownerName { parts.append("建立者 \(ownerName)") }
         parts.append(OwnershipName.title(isShared: isShared))
         if let accountText { parts.append("帳戶 \(accountText)") }

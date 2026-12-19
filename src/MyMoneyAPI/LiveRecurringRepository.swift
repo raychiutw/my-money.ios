@@ -61,6 +61,8 @@ private struct RecurringItemDTO: Decodable {
     let accountName: String?
     let name: String
     let type: String
+    /// 上游 `a90d2b7` 起的標準分類;舊的回應沒有時預設「其他」。
+    let category: String?
     let amount: Decimal
     let cycle: String
     let dayOfCycle: Int
@@ -68,7 +70,7 @@ private struct RecurringItemDTO: Decodable {
     let monthOfCycle: Int?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, type, amount, cycle
+        case id, name, type, category, amount, cycle
         case userID = "user_id"
         case userName = "user_name"
         case isShared = "is_shared"
@@ -83,10 +85,12 @@ private struct RecurringItemDTO: Decodable {
         guard let type = TransactionType(rawValue: type), let cycle = RecurringCycle(rawValue: cycle) else {
             return nil
         }
+        let trimmedCategory = category?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return RecurringItem(
             id: RecurringItemID(id),
             name: name,
             type: type,
+            category: trimmedCategory.isEmpty ? .other : TransactionCategory(trimmedCategory),
             amount: Money(amount),
             cycle: cycle,
             dayOfCycle: dayOfCycle,
@@ -237,6 +241,7 @@ private struct SettleResultDTO: Decodable {
 private struct RecurringBody: Encodable {
     let name: String
     let type: String
+    let category: String
     let amount: Decimal
     let cycle: String
     let dayOfCycle: Int
@@ -246,7 +251,7 @@ private struct RecurringBody: Encodable {
     let isShared: Int
 
     enum CodingKeys: String, CodingKey {
-        case name, type, amount, cycle
+        case name, type, category, amount, cycle
         case dayOfCycle = "day_of_cycle"
         case monthOfCycle = "month_of_cycle"
         case accountID = "account_id"
@@ -256,6 +261,7 @@ private struct RecurringBody: Encodable {
     init(_ draft: RecurringDraft) {
         name = draft.name
         type = draft.type.rawValue
+        category = draft.category.name
         amount = draft.amount.amount
         cycle = draft.cycle.rawValue
         dayOfCycle = draft.dayOfCycle

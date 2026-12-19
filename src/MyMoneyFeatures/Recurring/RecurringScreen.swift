@@ -198,7 +198,7 @@ struct RecurringScreen: View {
 /// 一項週期收支，一行一個欄位(DESIGN.md「列與欄位」,#77):
 ///
 /// - 第 1 行：名稱。
-/// - 第 2 行：週期與日期，例如「每月 5 號扣款」。
+/// - 第 2 行：分類與時程，例如「居家水電・每月 5 號扣款」。
 /// - 第 3 行：「建立者・歸屬」，例如「小美・家庭公帳」;自己建立的也顯示。
 /// - 第 4 行：資產帳戶名稱，不加前綴;沒設就不顯示。
 /// - trailing:帶正負號的每期金額，下面是非每月週期支出的每月分攤平滑，例如「$2,000／月」。
@@ -259,7 +259,7 @@ private struct RecurringRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(item.name)
                 .font(.headline)
-            Text(item.scheduleText)
+            Text(item.subtitleText)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             // 建立者・歸屬:自己建立的也顯示(上游 ADR 0016)。

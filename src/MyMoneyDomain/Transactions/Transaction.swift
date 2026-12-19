@@ -25,6 +25,7 @@ public struct TransactionCategory: Hashable, Sendable {
 
     public static let dining = TransactionCategory("餐飲")
     public static let salary = TransactionCategory("薪資")
+    public static let other = TransactionCategory("其他")
 
     /// 信用卡扣款還款產生的交易記錄(銀行存款帳戶一筆支出、信用卡一筆收入);上游 ADR 0031 起可編輯(只改金額、日期、備註)與刪除(成對);統計的分類圓餅圖不含它。
     public static let creditCardRepayment = TransactionCategory("信用卡還款")

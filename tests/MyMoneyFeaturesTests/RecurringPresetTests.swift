@@ -40,20 +40,51 @@ struct RecurringPresetTests {
         #expect(entry.presetTitle == "帶入週期收入項目(選填)")
     }
 
-    @Test("選了週期項目只帶入金額與備註，分類照備註推薦;不預選帳戶、歸屬，日期不動")
+    @Test("選了週期項目帶入金額、備註與該項目的有效標準分類並清除推薦提示;不預選帳戶、歸屬，日期不動")
     func selectingFillsAmountAndNote() async {
         let entry = await model()
         entry.isShared = false
+        entry.note = "星巴克"
+        #expect(entry.categoryHintText == "智慧推薦為【餐飲】")
 
         entry.selectedPresetID = RecurringItemID("sample-rent")
 
         #expect(entry.amountText == "12000")
         #expect(entry.note == "房租")
         #expect(entry.category == TransactionCategory("居家水電"))
-        #expect(entry.categoryHintText == "智慧推薦為【居家水電】")
+        #expect(entry.categoryHintText == nil, "套用週期項目設定的標準分類時清除推薦提示")
         #expect(entry.accountID == nil, "項目有關聯帳戶也不預選(顯式帳戶原則)")
         #expect(entry.isShared == false, "公帳項目也不改歸屬")
         #expect(entry.date == today)
+    }
+
+    @Test("週期項目設定的標準分類與詞庫不同時，優先套用週期項目的分類；無有效標準分類時回退依備註推薦")
+    func prefersValidRecurringCategoryAndFallsBackWhenInvalid() async {
+        let customValid = RecurringItem(
+            id: RecurringItemID("custom-valid"), name: "房租", type: .expense, category: TransactionCategory("生活"),
+            amount: Money(12000), cycle: .monthly, dayOfCycle: 5, accountID: nil, accountName: nil
+        )
+        let invalidCategory = RecurringItem(
+            id: RecurringItemID("invalid-cat"), name: "房租", type: .expense, category: TransactionCategory("舊自訂分類"),
+            amount: Money(12000), cycle: .monthly, dayOfCycle: 5, accountID: nil, accountName: nil
+        )
+        let mismatchedCategory = RecurringItem(
+            id: RecurringItemID("mismatch-cat"), name: "Netflix", type: .expense, category: .salary,
+            amount: Money(390), cycle: .monthly, dayOfCycle: 10, accountID: nil, accountName: nil
+        )
+        let entry = await model(recurring: InMemoryRecurringRepository(items: [customValid, invalidCategory, mismatchedCategory]))
+
+        entry.selectedPresetID = customValid.id
+        #expect(entry.category == TransactionCategory("生活"), "優先套用週期項目的有效標準分類，而非詞庫推薦的居家水電")
+        #expect(entry.categoryHintText == nil)
+
+        entry.selectedPresetID = invalidCategory.id
+        #expect(entry.category == TransactionCategory("居家水電"), "無有效標準分類時回退依備註推薦")
+        #expect(entry.categoryHintText == "智慧推薦為【居家水電】")
+
+        entry.selectedPresetID = mismatchedCategory.id
+        #expect(entry.category == TransactionCategory("數位訂閱"), "跨類型無效分類也回退依備註推薦")
+        #expect(entry.categoryHintText == "智慧推薦為【數位訂閱】")
     }
 
     @Test("歷史異常的項目(私帳記在公用帳戶,上游 308ad99 之前建立的)也只帶入金額與備註:不帶帳戶、不動歸屬,不會一鍵記錯(#388)")
@@ -94,8 +125,8 @@ struct RecurringPresetTests {
         #expect(entry.categoryHintText == nil)
     }
 
-    @Test("備註原本就等於項目名稱時，選了週期項目仍重新推薦分類(web 每次選取都重算)")
-    func selectingWithSameNoteStillRecommends() async {
+    @Test("備註原本就等於項目名稱時，選了週期項目仍套用該項目的標準分類並清除推薦提示")
+    func selectingWithSameNoteStillAppliesCategory() async {
         let entry = await model()
         entry.note = "房租"
         // 切到收入再切回支出:分類重設為餐飲、推薦清掉，備註仍是「房租」。
@@ -106,7 +137,7 @@ struct RecurringPresetTests {
         entry.selectedPresetID = RecurringItemID("sample-rent")
 
         #expect(entry.category == TransactionCategory("居家水電"))
-        #expect(entry.categoryHintText == "智慧推薦為【居家水電】")
+        #expect(entry.categoryHintText == nil)
     }
 
     @Test("有週期項目但沒有目前類型的，不顯示選單")
