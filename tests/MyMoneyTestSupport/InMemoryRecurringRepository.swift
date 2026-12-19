@@ -57,25 +57,27 @@ public actor InMemoryRecurringRepository: RecurringRepository {
     /// 房租(每月，家庭公帳)、年繳保費(每年，個人私帳，沒有關聯帳戶)、薪水(每月收入，個人私帳)——都是範例帳號建立的。
     public static let sampleItems = [
         RecurringItem(
-            id: RecurringItemID("sample-rent"), name: "房租", type: .expense, amount: Money(12000), cycle: .monthly,
-            dayOfCycle: 5, accountID: SampleAccounts.savings.id, accountName: SampleAccounts.savings.name,
-            isShared: true, ownerID: me.id, ownerName: me.name
+            id: RecurringItemID("sample-rent"), name: "房租", type: .expense, category: TransactionCategory("居家水電"),
+            amount: Money(12000), cycle: .monthly, dayOfCycle: 5, accountID: SampleAccounts.savings.id,
+            accountName: SampleAccounts.savings.name, isShared: true, ownerID: me.id, ownerName: me.name
         ),
         RecurringItem(
-            id: RecurringItemID("sample-insurance"), name: "年繳保費", type: .expense, amount: Money(24000), cycle: .annual,
-            dayOfCycle: 15, accountID: nil, accountName: nil, ownerID: me.id, ownerName: me.name
-        ),
-        RecurringItem(
-            id: RecurringItemID("sample-salary"), name: "薪水", type: .income, amount: Money(45000), cycle: .monthly,
-            dayOfCycle: 25, accountID: SampleAccounts.savings.id, accountName: SampleAccounts.savings.name,
+            id: RecurringItemID("sample-insurance"), name: "年繳保費", type: .expense, category: TransactionCategory("保險稅費"),
+            amount: Money(24000), cycle: .annual, dayOfCycle: 15, accountID: nil, accountName: nil,
             ownerID: me.id, ownerName: me.name
+        ),
+        RecurringItem(
+            id: RecurringItemID("sample-salary"), name: "薪水", type: .income, category: .salary,
+            amount: Money(45000), cycle: .monthly, dayOfCycle: 25, accountID: SampleAccounts.savings.id,
+            accountName: SampleAccounts.savings.name, ownerID: me.id, ownerName: me.name
         ),
     ]
 
     /// 家人(小美)建立的家庭公帳項目(`-uiTestingFamilyEntries`):一般成員點不開，家庭管理員改得了。
     public static let meiInternet = RecurringItem(
-        id: RecurringItemID("sample-mei-internet"), name: "網路費", type: .expense, amount: Money(899), cycle: .monthly,
-        dayOfCycle: 12, accountID: nil, accountName: nil, isShared: true, ownerID: UserID("sample-mei"), ownerName: "小美"
+        id: RecurringItemID("sample-mei-internet"), name: "網路費", type: .expense, category: TransactionCategory("數位訂閱"),
+        amount: Money(899), cycle: .monthly, dayOfCycle: 12, accountID: nil, accountName: nil,
+        isShared: true, ownerID: UserID("sample-mei"), ownerName: "小美"
     )
 
     /// `currentUser`:登入的人，用來判斷視角(「個人私帳」只留自己建立的);不給時所有項目都算自己的。
@@ -187,8 +189,8 @@ public actor InMemoryRecurringRepository: RecurringRepository {
         _ id: RecurringItemID, from draft: RecurringDraft, isShared: Bool = false, ownerID: UserID? = nil, ownerName: String? = nil
     ) -> RecurringItem {
         RecurringItem(
-            id: id, name: draft.name, type: draft.type, amount: draft.amount, cycle: draft.cycle, dayOfCycle: draft.dayOfCycle,
-            monthOfCycle: draft.monthOfCycle, accountID: draft.accountID,
+            id: id, name: draft.name, type: draft.type, category: draft.category, amount: draft.amount, cycle: draft.cycle,
+            dayOfCycle: draft.dayOfCycle, monthOfCycle: draft.monthOfCycle, accountID: draft.accountID,
             accountName: draft.accountID == SampleAccounts.savings.id ? SampleAccounts.savings.name : nil,
             isShared: isShared, ownerID: ownerID, ownerName: ownerName
         )

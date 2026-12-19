@@ -150,16 +150,22 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
     /// 「帶入週期項目」的候選(上游 2631757):目前類型的週期項目，私帳與看得到的公帳都有;沒有時畫面不顯示選單。
     public var presetCandidates: [RecurringItem] { recurringItems.filter { $0.type == type } }
 
-    /// 選了的週期項目;`nil` 是「不套用(手動輸入)」。選了只帶入金額與備註(備註變動照常推薦分類，手動選過就不推薦),
-    /// 不動帳戶、歸屬、日期(上游 CONTEXT 的顯式帳戶原則);選回 `nil` 保留已填的內容。只是範本，送出的收支不帶關聯。
+    /// 選了的週期項目;`nil` 是「不套用(手動輸入)」。選了帶入金額、備註與該項目設定的有效標準分類(上游 `a90d2b7`,若尚未手動改過分類;
+    /// 無有效標準分類時回退依備註推薦)，不動帳戶、歸屬、日期(上游 CONTEXT 的顯式帳戶原則);選回 `nil` 保留已填的內容。只是範本，送出的收支不帶關聯。
     public var selectedPresetID: RecurringItemID? {
         didSet {
             guard selectedPresetID != oldValue,
                   let item = presetCandidates.first(where: { $0.id == selectedPresetID }) else { return }
             amountText = "\(item.amount.amount)"
             note = item.name
-            // 備註原本就是項目名稱時 `note` 的 didSet 不會推薦;web 每次選取都重算。
-            preselectCategory()
+            guard !isCategoryChosen else { return }
+            if categories.contains(item.category) {
+                category = item.category
+                recommendation = nil
+            } else {
+                // 備註原本就是項目名稱時 `note` 的 didSet 不會推薦;web 每次選取都重算。
+                preselectCategory()
+            }
         }
     }
 

@@ -59,6 +59,8 @@ public struct RecurringItem: Hashable, Sendable, Identifiable {
     public let id: RecurringItemID
     public let name: String
     public let type: TransactionType
+    /// 標準分類(上游 `a90d2b7`);舊資料沒有這個欄位時預設「其他」。
+    public let category: TransactionCategory
     /// 每期金額。
     public let amount: Money
     public let cycle: RecurringCycle
@@ -79,6 +81,7 @@ public struct RecurringItem: Hashable, Sendable, Identifiable {
         id: RecurringItemID,
         name: String,
         type: TransactionType,
+        category: TransactionCategory = .other,
         amount: Money,
         cycle: RecurringCycle,
         dayOfCycle: Int,
@@ -92,6 +95,7 @@ public struct RecurringItem: Hashable, Sendable, Identifiable {
         self.id = id
         self.name = name
         self.type = type
+        self.category = category
         self.amount = amount
         self.cycle = cycle
         self.dayOfCycle = dayOfCycle
@@ -113,6 +117,7 @@ public struct RecurringItem: Hashable, Sendable, Identifiable {
 public struct RecurringDraft: Hashable, Sendable {
     public let name: String
     public let type: TransactionType
+    public let category: TransactionCategory
     public let amount: Money
     public let cycle: RecurringCycle
     public let dayOfCycle: Int
@@ -122,11 +127,12 @@ public struct RecurringDraft: Hashable, Sendable {
     public let isShared: Bool
 
     public init(
-        name: String, type: TransactionType, amount: Money, cycle: RecurringCycle, dayOfCycle: Int, monthOfCycle: Int = 1,
-        accountID: AccountID?, isShared: Bool = false
+        name: String, type: TransactionType, category: TransactionCategory = .other, amount: Money, cycle: RecurringCycle,
+        dayOfCycle: Int, monthOfCycle: Int = 1, accountID: AccountID?, isShared: Bool = false
     ) {
         self.name = name
         self.type = type
+        self.category = category
         self.amount = amount
         self.cycle = cycle
         self.dayOfCycle = dayOfCycle

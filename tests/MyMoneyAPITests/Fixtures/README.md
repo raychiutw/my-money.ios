@@ -414,3 +414,12 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | `recurring-unsettle.json`(重錄) | `POST /recurring/:id/settle {settled: false, month: 2026-12}`(房租) | 200 | 上游 `c94fa2f` 修復 D1 `LIKE` 長度上限(#259)後，取消本期已繳直接回 200 `{id, month, is_settled: false}` |
 | `recurring-amortize-split.json` | `GET /recurring/amortize?scope=all` | 200 | 上游 `38216c8` 新增每一項的 `base_remaining_monthly_share`(年繳保費 2,000、總 `remaining_monthly_share` 12,000),與頂層 `base_remaining_monthly_expense` 14,000、`catchup_monthly_add` 10,000 |
 
+### 對齊上游 `a90d2b7`(2026-12-19,#398)
+
+| fixture | 請求 | HTTP | 用來驗證 |
+|---|---|---|---|
+| `recurring-create-with-category.json` | `POST /recurring`,週期支出「iOS 測試串流」390、`category: "數位訂閱"`,錄完刪除 | 201 | 建立時寫入標準分類 |
+| `recurring-list-with-category.json` | `GET /recurring?scope=all`,上面那項存在時 | 200 | 列表每項帶 `category`(新項目「數位訂閱」、舊項目「其他」) |
+| `recurring-update-category.json` | `PUT /recurring/:id`,把上面那項的 `category` 改成「居家水電」 | 200 | 編輯時更新標準分類 |
+| `recurring-create-invalid-category.json` | `POST /recurring`,支出項目送收入分類「薪資」 | 400 | 「分類不屬於對應收支類型之標準分類」原樣傳遞 |
+

@@ -415,5 +415,55 @@ struct RecurringTranslationTests {
         try stub.reply(status: 200, fixture: "recurring-amortize.json")
         #expect(try await repository.amortization(scope: .all).pool == nil)
     }
+
+    // MARK: 標準分類(上游 `a90d2b7`,#398)
+
+    @Test("讀到標準分類(category):新項目解碼出指定分類，舊項目為「其他」")
+    func decodesCategory() async throws {
+        try stub.reply(status: 200, fixture: "recurring-list-with-category.json")
+
+        let items = try await repository.items(scope: .all)
+
+        try #require(items.count == 4)
+        let streaming = try #require(items.first { $0.name == "iOS 測試串流" })
+        #expect(streaming.category == TransactionCategory("數位訂閱"))
+        let rent = try #require(items.first { $0.name == "房租" })
+        #expect(rent.category == .other)
+    }
+
+    @Test("舊的回應沒有 category 欄位時預設為「其他」")
+    func missingCategoryDefaultsToOther() async throws {
+        try stub.reply(status: 200, fixture: "recurring-list.json")
+
+        let items = try await repository.items(scope: .all)
+
+        try #require(items.count == 3)
+        #expect(items.allSatisfy { $0.category == .other })
+    }
+
+    @Test("新增與更新都送 category;無效分類時原樣傳遞後端 400 訊息")
+    func sendsCategoryOnCreateAndUpdate() async throws {
+        try stub.reply(status: 201, fixture: "recurring-create-with-category.json")
+        try await repository.create(RecurringDraft(
+            name: "iOS 測試串流", type: .expense, category: TransactionCategory("數位訂閱"),
+            amount: Money(390), cycle: .monthly, dayOfCycle: 10, accountID: nil
+        ))
+        #expect(try body(stub.requests.last)["category"] as? String == "數位訂閱")
+
+        try stub.reply(status: 200, fixture: "recurring-update-category.json")
+        try await repository.update(RecurringItemID("558f8370-259b-43f2-94a5-42e54d9b83ef"), with: RecurringDraft(
+            name: "iOS 測試串流", type: .expense, category: TransactionCategory("居家水電"),
+            amount: Money(390), cycle: .monthly, dayOfCycle: 10, accountID: nil
+        ))
+        #expect(try body(stub.requests.last)["category"] as? String == "居家水電")
+
+        try stub.reply(status: 400, fixture: "recurring-create-invalid-category.json")
+        await #expect(throws: RepositoryError.rejected("分類不屬於對應收支類型之標準分類")) {
+            try await repository.create(RecurringDraft(
+                name: "iOS 測試錯誤分類", type: .expense, category: .salary,
+                amount: Money(100), cycle: .monthly, dayOfCycle: 1, accountID: nil
+            ))
+        }
+    }
 }
 
