@@ -83,7 +83,7 @@ final class ScreenTourUITests: XCTestCase {
         tour.captureScrolling("household-member-detail")
         app.navigationBars.buttons.firstMatch.tap()
         // 沖銷在成員列右側的 ⋯(#274)。
-        app.chooseMemberMenuItem("沖銷", memberID: "in-memory-member-1")
+        app.chooseMemberMenuItem("報銷沖帳", memberID: "in-memory-member-1")
         tour.captureOnce("reimbursement")
         tour.tap(app.navigationBars.buttons["關閉"].firstMatch)
         // 離開家庭先跳確認，拍確認訊息再按「離開」。大字級時「離開家庭」在清單最下面，先捲到它。

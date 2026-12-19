@@ -175,13 +175,16 @@ struct MemberAdvanceScreen: View {
         }
     }
 
-    /// 一筆撥款沖帳紀錄:有權限(家庭管理員或被報銷成員本人)才有 ⋯ 的「編輯／刪除」與左滑刪除。
+    /// 一筆撥款或繳回沖帳紀錄:有權限(家庭管理員或該成員本人)才有 ⋯ 的「編輯／刪除」與左滑刪除。
+    /// 反向繳回紀錄以支出色(負號)與「繳回共同基金」標記呈現(上游 `0a696ff`)。
     private func reimbursementRow(_ item: ReimbursementItem, in advance: HouseholdAdvance) -> some View {
         let canModify = model.canModifyReimbursement(in: advance)
-        let title = item.note.isEmpty ? "撥款報銷代墊款" : item.note
+        let isReturn = item.direction == .return
+        let title = item.note.isEmpty ? (isReturn ? "繳回公帳款項至家庭基金" : "撥款報銷代墊款") : item.note
         return detailRow(
-            date: item.date, time: item.recordedAt, title: title, account: item.accountName, extra: nil, amount: item.amount,
-            isIncome: true, hasMenu: canModify
+            date: item.date, time: item.recordedAt, title: title, account: item.accountName,
+            extra: isReturn ? "繳回共同基金" : nil, amount: item.amount,
+            isIncome: !isReturn, hasMenu: canModify
         )
         .accessibilityIdentifier("advance.reimbursement.\(item.id.rawValue)")
         .overlayMoreMenu(

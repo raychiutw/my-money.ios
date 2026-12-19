@@ -173,7 +173,7 @@ final class HouseholdUITests: XCTestCase {
     func testOffsetPendingDisablesReimbursement() throws {
         let app = XCUIApplication.launchUITesting(flags: ["-uiTestingJoinedHousehold", "-uiTestingAdvanceStates"], signedIn: true)
         app.tabBars.buttons["家庭"].tap()
-        XCTAssertFalse(app.memberMenuContains("沖銷", memberID: "sample-mei"), "公帳待抵扣時不能撥款報銷")
+        XCTAssertTrue(app.memberMenuContains("繳回共同基金", memberID: "sample-mei"), "公帳待抵扣時應顯示繳回共同基金入口")
         app.openMemberDetail("sample-mei")
         XCTAssertTrue(app.navigationBars["小美"].waitForExistence(timeout: 5), "沒有推入小美的詳細頁")
 
@@ -196,9 +196,9 @@ final class HouseholdUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.buttons["household.leave"].exists, "一般成員也能離開家庭:toolbar 要有「離開家庭」(#250)")
         XCTAssertTrue(element(in: app, labelContaining: "小美,有待請款代墊").exists, "沒有看到小美的代墊卡片")
         XCTAssertTrue(element(in: app, labelContaining: "家庭管理員").exists, "小美的身分不是家庭管理員")
-        // 成員列右側 ⋯(#274):小美的選單沒有「沖銷」，自己的有。
-        XCTAssertFalse(app.memberMenuContains("沖銷", memberID: "sample-mei"), "一般成員不該能替小美的代墊款撥款")
-        XCTAssertTrue(app.memberMenuContains("沖銷", memberID: "in-memory-member-1"), "自己的代墊款沒有報銷入口")
+        // 成員列右側 ⋯(#274):小美的選單沒有「報銷沖帳」，自己的有。
+        XCTAssertFalse(app.memberMenuContains("報銷沖帳", memberID: "sample-mei"), "一般成員不該能替小美的代墊款撥款")
+        XCTAssertTrue(app.memberMenuContains("報銷沖帳", memberID: "in-memory-member-1"), "自己的代墊款沒有報銷入口")
         app.openMemberDetail("sample-mei")
         XCTAssertTrue(app.navigationBars["小美"].waitForExistence(timeout: 5), "沒有推入小美的代墊詳細頁")
     }
@@ -241,7 +241,7 @@ final class HouseholdUITests: XCTestCase {
         let mine = element(in: app, labelContaining: "小明,有待請款代墊")
         for _ in 0..<8 where !mine.exists { app.swipeUp() }
         XCTAssertTrue(mine.exists, "沒有顯示我的代墊款")
-        XCTAssertTrue(app.chooseMemberMenuItem("沖銷", memberID: "sample-mei"), "小美的代墊詳細頁沒有報銷入口")
+        XCTAssertTrue(app.chooseMemberMenuItem("報銷沖帳", memberID: "sample-mei"), "小美的代墊詳細頁沒有報銷入口")
         let submit = app.buttons["reimbursement.submit"]
         XCTAssertTrue(submit.waitForExistence(timeout: 3), "沒有打開撥款報銷")
         // 帳戶選擇列只顯示名稱，值在 value 或子元素裡(推入清單頁的選擇列，ADR-0004、#88)。
@@ -291,7 +291,7 @@ final class HouseholdUITests: XCTestCase {
         app.buttons["household.create"].tap()
 
         // 成員列在大數字、長條圖與數字磚下面;點進自己的代墊詳細頁，「報銷沖帳」在「操作」裡(#246)。
-        XCTAssertTrue(app.chooseMemberMenuItem("沖銷", memberID: "in-memory-member-1"), "自己的代墊詳細頁沒有報銷入口")
+        XCTAssertTrue(app.chooseMemberMenuItem("報銷沖帳", memberID: "in-memory-member-1"), "自己的代墊詳細頁沒有報銷入口")
         let note = app.textFields["reimbursement.note"]
         XCTAssertTrue(note.waitForExistence(timeout: 3), "沒有打開撥款報銷")
         note.tap()
@@ -307,7 +307,7 @@ final class HouseholdUITests: XCTestCase {
         let app = XCUIApplication.launchUITesting(flags: ["-uiTestingJoinedHousehold"], signedIn: true)
 
         app.tabBars.buttons["家庭"].tap()
-        XCTAssertTrue(app.chooseMemberMenuItem("沖銷", memberID: "in-memory-member-1"), "自己的代墊詳細頁沒有報銷入口")
+        XCTAssertTrue(app.chooseMemberMenuItem("報銷沖帳", memberID: "in-memory-member-1"), "自己的代墊詳細頁沒有報銷入口")
 
         let item = app.switches["reimbursement.item.sample-advance"]
         XCTAssertTrue(item.waitForExistence(timeout: 5), "沒有列出待報銷的代墊明細")
@@ -346,7 +346,7 @@ final class HouseholdUITests: XCTestCase {
         let app = XCUIApplication.launchUITesting(flags: ["-uiTestingJoinedHousehold"], signedIn: true)
         app.tabBars.buttons["家庭"].tap()
 
-        for item in ["明細", "沖銷", "標記處理"] {
+        for item in ["明細", "報銷沖帳", "標記處理"] {
             XCTAssertTrue(app.memberMenuContains(item, memberID: "in-memory-member-1"), "成員列 ⋯ 沒有「\(item)」")
         }
         app.openMemberDetail("in-memory-member-1")

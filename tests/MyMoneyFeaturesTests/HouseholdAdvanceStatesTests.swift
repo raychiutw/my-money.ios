@@ -28,13 +28,13 @@ struct HouseholdAdvanceStatesTests {
 
     // MARK: 公帳待抵扣
 
-    @Test("待報銷是負的(公帳退款比待報銷的支出多):公帳待抵扣，不能撥款報銷")
+    @Test("待報銷是負的(公帳退款比待報銷的支出多):公帳待抵扣，只要有待報銷明細即可開雙向沖帳入口(上游 0a696ff)")
     func offsetPending() async {
         let (model, _) = await loaded()
 
         #expect(mei.isOffsetPending)
         #expect(model.pendingStatusText(of: mei) == "公帳待抵扣")
-        #expect(!model.canReimburse(mei), "待報銷不大於 0 就停用撥款報銷")
+        #expect(model.canReimburse(mei), "有待報銷明細且為管理員即可進入雙向沖帳")
         #expect(model.pendingStatusText(of: mine) == nil)
         #expect(model.canReimburse(mine))
     }
@@ -65,7 +65,7 @@ struct HouseholdAdvanceStatesTests {
         #expect(model.billingText(of: items["sample-advance"]!) == nil)
     }
 
-    @Test("已結清明細說明怎麼結清的:撥款結清寫日期與金額，已額外處理另寫")
+    @Test("已結清明細說明怎麼結清的:撥款結清寫日期與金額，繳回結清寫繳回，已額外處理另寫")
     func settlementText() async throws {
         let (model, _) = await loaded()
         let reimbursed = try #require(mine.settledItems.first { $0.id.rawValue == "sample-settled-reimbursed" })
@@ -73,6 +73,23 @@ struct HouseholdAdvanceStatesTests {
 
         #expect(model.settlementText(of: reimbursed, in: mine) == "9月25日撥款 $600 結清")
         #expect(model.settlementText(of: external, in: mine) == "已額外處理")
+
+        let returnItem = ReimbursementItem(
+            id: TransactionID("ret-1"), date: CalendarDay(year: 2026, month: 9, day: 25), amount: Money(300),
+            note: "繳回", accountName: "存款", direction: .return
+        )
+        let settledByReturn = SettledAdvanceItem(
+            item: AdvanceItem(
+                id: TransactionID("adv-ret"), date: today, category: .dining, note: "退款", amount: Money(300),
+                accountName: "存款", accountKind: .bank, kind: .refund
+            ),
+            settlement: .reimbursed(returnItem.id)
+        )
+        let withReturn = HouseholdAdvance(
+            memberID: me, memberName: "小明", totalAdvanced: Money(-300), totalReimbursed: Money(-300),
+            pendingReimbursement: .zero, advanceItems: [], reimbursementItems: [returnItem], settledItems: [settledByReturn]
+        )
+        #expect(model.settlementText(of: settledByReturn, in: withReturn) == "9月25日繳回 $300 結清")
     }
 
     // MARK: 權限
@@ -166,7 +183,7 @@ struct HouseholdAdvanceStatesTests {
 
     // MARK: 報銷沖帳:退款負項
 
-    @Test("報銷沖帳的逐筆勾選:報銷金額是勾選明細的淨額(支出減退款);只選退款不能送出")
+    @Test("報銷沖帳的逐筆勾選:報銷金額是勾選明細的淨額(支出減退款);本人只選退款會切換為繳回共同基金模式")
     func reimbursementNetAmount() async throws {
         let (model, _) = await loaded()
         let reimbursement = model.makeReimbursement(for: mine)
@@ -174,18 +191,13 @@ struct HouseholdAdvanceStatesTests {
 
         // 預設全選:250 − 100 + 400 + 300 = 850。
         #expect(reimbursement.selectedAmount == Money(850))
+        #expect(!reimbursement.isReturnMode)
 
         reimbursement.toggle(TransactionID("sample-advance"))
         reimbursement.toggle(TransactionID("sample-card-billed"))
         reimbursement.toggle(TransactionID("sample-card-deferred"))
         #expect(reimbursement.selectedAmount == Money(-100), "只剩退款")
-        #expect(!reimbursement.canSubmit, "淨額不大於 0 不能撥款")
-
-        // 就算直接呼叫 submit() 也不能送出淨額不大於 0 的報銷(canSubmit 只是停用按鈕)。
-        reimbursement.fromAccountID = SampleAccounts.savings.id
-        reimbursement.toAccountID = SampleAccounts.savings.id
-        let message = await reimbursement.submit()
-        #expect(message == nil)
-        #expect(reimbursement.errorMessage == "請輸入有效的報銷金額")
+        #expect(reimbursement.isReturnMode, "負淨額切換為繳回共同基金模式")
+        #expect(reimbursement.canSubmit, "本人可繳回共同基金")
     }
 }

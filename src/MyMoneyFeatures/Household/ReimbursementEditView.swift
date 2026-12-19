@@ -22,9 +22,9 @@ struct ReimbursementEditView: View {
                     }
                 }
                 Section {
-                    DayPickerRow(title: "撥款日期", day: $model.date)
+                    DayPickerRow(title: model.dateLabel, day: $model.date)
                     AmountField(
-                        "報銷金額", text: $model.amountText, focus: $focusedField, equals: .amount, identifier: "reimbursementEdit.amount"
+                        model.amountLabel, text: $model.amountText, focus: $focusedField, equals: .amount, identifier: "reimbursementEdit.amount"
                     )
                     .tapToFocus($focusedField, equals: .amount)
                 } footer: {

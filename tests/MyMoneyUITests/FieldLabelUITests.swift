@@ -38,7 +38,7 @@ final class FieldLabelUITests: XCTestCase {
     func testReimbursementNoteHasVisibleLabel() {
         let app = launchSignedIn(extraArguments: ["-uiTestingJoinedHousehold"])
         app.tabBars.buttons["家庭"].tap()
-        XCTAssertTrue(app.chooseMemberMenuItem("沖銷", memberID: "in-memory-member-1"), "自己的代墊詳細頁沒有報銷入口")
+        XCTAssertTrue(app.chooseMemberMenuItem("報銷沖帳", memberID: "in-memory-member-1"), "自己的代墊詳細頁沒有報銷入口")
         assertNoteLabel(in: app, field: "reimbursement.note", form: "報銷")
     }
 

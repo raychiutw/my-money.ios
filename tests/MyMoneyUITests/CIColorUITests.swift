@@ -65,7 +65,7 @@ final class CIColorUITests: XCTestCase {
             XCUIDevice.shared.appearance = appearance
             let app = XCUIApplication.launchUITesting(flags: ["-uiTestingJoinedHousehold"], signedIn: true)
             app.tabBars.buttons["家庭"].tap()
-            XCTAssertTrue(app.chooseMemberMenuItem("沖銷", memberID: "in-memory-member-1"), "\(name):自己的代墊詳細頁沒有報銷入口")
+            XCTAssertTrue(app.chooseMemberMenuItem("報銷沖帳", memberID: "in-memory-member-1"), "\(name):自己的代墊詳細頁沒有報銷入口")
 
             let item = app.switches["reimbursement.item.sample-advance"]
             XCTAssertTrue(item.waitForExistence(timeout: 5), "\(name):沒有代墊明細開關")

@@ -20,20 +20,23 @@ public struct AdvanceGroup: Identifiable, Equatable {
     public var isFullySelected: Bool { selectedCount == items.count }
 }
 
-/// 從家庭共同基金撥款報銷代墊款的 sheet(web 的「從共同基金撥款報銷給 {名字}」)。
+/// 雙向報銷沖帳的 sheet(上游 `0a696ff`):正向從家庭共同基金撥款給成員,負淨額自動切換為「繳回共同基金」(個人帳戶 → 家庭共同基金)。
 ///
-/// 有待報銷明細時(上游 `d0424df`)逐筆勾選要結清的代墊:預設全選、依墊付帳戶分組、金額是勾選明細的加總、送出帶被勾選的 ID;
+/// 有待報銷明細時(上游 `d0424df`)逐筆勾選要結清的代墊:預設全選、依墊付帳戶分組、金額跟著勾選淨額走、送出帶被勾選的 ID;
 /// 沒有明細的待報銷(舊資料)維持手動輸入金額。
 ///
-/// 撥款帳戶是家庭共同基金的現金錢包或銀行存款帳戶，不含家庭信用卡(web 在 `da82a11` 也排除了，parity 刻意偏離第 37 項);
-/// 收款帳戶是收款成員的可收款帳戶(後端 `b1382f4` 附在代墊統計裡，只有名稱和類型，不含餘額)。
+/// `fromAccountID` 固定存家庭共同基金帳戶,`toAccountID` 固定存成員個人帳戶;切換正反向模式時不遺失已選帳戶,送出反向時才對調。
 @MainActor
 @Observable
 public final class ReimbursementModel: Submitting {
     public let advance: HouseholdAdvance
     public private(set) var fundAccounts: [Account] = []
+    /// 本人的個人帳戶(只有操作自己的沖帳時載入,用來在「繳回共同基金」模式顯示扣款個人帳戶的可用餘額)。
+    public private(set) var personalAccounts: [Account] = []
     public let receivingAccounts: [ReceivingAccount]
+    /// 家庭共同基金帳戶(正向為撥款公帳,反向為收款公帳)。
     public var fromAccountID: AccountID?
+    /// 成員個人帳戶(正向為收款帳戶,反向為繳回扣款帳戶)。
     public var toAccountID: AccountID?
     public var amountText: String
     /// 勾選要結清的代墊明細 ID(有明細時才有意義)。
@@ -46,6 +49,7 @@ public final class ReimbursementModel: Submitting {
 
     @ObservationIgnored private let households: any HouseholdRepository
     @ObservationIgnored private let accounts: any AccountRepository
+    @ObservationIgnored private let currentUser: UserID?
     @ObservationIgnored private let dataVersion: DataVersion
     @ObservationIgnored private let today: () -> CalendarDay
     @ObservationIgnored private let locale: Locale
@@ -54,10 +58,14 @@ public final class ReimbursementModel: Submitting {
     @ObservationIgnored private let receivingMemory: AccountMemory?
     @ObservationIgnored private var didRecall = false
 
+    private var disburseDefaultNote: String { "家庭基金撥款報銷 \(advance.memberName) 代墊公帳" }
+    private var returnDefaultNote: String { "\(advance.memberName) 繳回公帳收入／退款至家庭共同基金" }
+
     init(
         advance: HouseholdAdvance,
         households: any HouseholdRepository,
         accounts: any AccountRepository,
+        currentUser: UserID? = nil,
         dataVersion: DataVersion,
         locale: Locale = .autoupdatingCurrent,
         fundMemory: AccountMemory? = nil,
@@ -71,6 +79,7 @@ public final class ReimbursementModel: Submitting {
         self.advance = advance
         self.households = households
         self.accounts = accounts
+        self.currentUser = currentUser
         self.dataVersion = dataVersion
         receivingAccounts = advance.receivingAccounts
         // 收款帳戶不預選收款成員的第一個可收款帳戶:要使用者自己選(上游 ADR 0011，#113);
@@ -79,24 +88,58 @@ public final class ReimbursementModel: Submitting {
         amountText = "\(advance.pendingReimbursement.amount)"
         selectedIDs = Set(advance.advanceItems.map(\.id))
         date = today()
-        note = "家庭基金撥款報銷 \(advance.memberName) 代墊公帳"
-        syncAmount()
+        note = ""
+        syncAmountAndNote()
+        if !usesItemSelection { note = disburseDefaultNote }
     }
 
-    /// 可用餘額：撥款帳戶(家庭共同基金)的餘額，另起一列顯示(#78)。收款帳戶是其他成員的個人帳戶，餘額不公開。
+    /// 勾選明細淨額為負(公帳收入／退款大於代墊支出):自動切換為「繳回共同基金」模式(上游 `0a696ff`)。
+    public var isReturnMode: Bool { usesItemSelection && selectedAmount < .zero }
+
+    /// 有勾選明細但正負剛好相抵為 0:不動資金,直接用「標記已額外處理」移出待報銷。
+    public var isZeroNet: Bool { usesItemSelection && !selectedIDs.isEmpty && selectedAmount == .zero }
+
+    /// 嚴守私帳主權:反向繳回須從成員個人帳戶扣款,非本人操作時阻擋送出。
+    public var isReturnBlockedByOwner: Bool { isReturnMode && currentUser != advance.memberID }
+
+    /// 畫面與送出用的正數金額(反向時取絕對值)。
+    public var effectiveAmount: Money { isReturnMode ? .zero - selectedAmount : selectedAmount }
+
+    /// 可用餘額:正向顯示家庭共同基金餘額;反向且操作本人時顯示本人個人帳戶可用餘額,非本人不公開他人餘額。
     public var availableBalance: Money? {
-        fundAccounts.first { $0.id == fromAccountID }?.fundsBalance
+        if isReturnMode {
+            guard currentUser == advance.memberID else { return nil }
+            return personalAccounts.first { $0.id == toAccountID }?.fundsBalance
+        }
+        return fundAccounts.first { $0.id == fromAccountID }?.fundsBalance
     }
 
-    public var title: String { "從共同基金撥款報銷給\(advance.memberName)" }
+    public var title: String {
+        isReturnMode ? "由\(advance.memberName)繳回共同基金" : "從共同基金撥款報銷給\(advance.memberName)"
+    }
 
-    /// 收款成員沒有可收款帳戶時的說明;這時不能送出。
+    public var amountLabel: String { isReturnMode ? "繳回金額" : "報銷金額" }
+    public var dateLabel: String { isReturnMode ? "繳回日期" : "撥款日期" }
+
+    /// 成員沒有個人帳戶時的說明;這時不能送出。
     public var receivingAccountsNote: String? {
         receivingAccounts.isEmpty ? "\(advance.memberName) 還沒有可收款的個人帳戶(\(Terms.bankAccount)或\(Terms.cash))" : nil
     }
 
+    /// 非本人操作負淨額時的私帳主權說明。
+    public var returnBlockedNote: String? {
+        guard isReturnBlockedByOwner else { return nil }
+        return "反向繳回共同基金將從 \(advance.memberName) 的個人私帳帳戶扣款，依私帳主權規範僅限 \(advance.memberName) 本人操作（或使用「標記已額外處理」）。"
+    }
+
     public var canSubmit: Bool {
-        !receivingAccounts.isEmpty && !isSaving && (!usesItemSelection || (!selectedIDs.isEmpty && selectedAmount > .zero))
+        !receivingAccounts.isEmpty && !isSaving && !isReturnBlockedByOwner
+            && (!usesItemSelection || (!selectedIDs.isEmpty && !isZeroNet))
+    }
+
+    /// 表單內直接「標記已額外處理」:有勾選待報銷明細且不在送出中即可使用。
+    public var canMarkSettled: Bool {
+        usesItemSelection && !selectedIDs.isEmpty && !isSaving
     }
 
     // MARK: 逐筆勾選
@@ -137,32 +180,38 @@ public final class ReimbursementModel: Submitting {
 
     public func toggle(_ id: TransactionID) {
         if selectedIDs.contains(id) { selectedIDs.remove(id) } else { selectedIDs.insert(id) }
-        syncAmount()
+        syncAmountAndNote()
     }
 
     /// 整組勾選或取消。
     public func setGroup(_ id: AdvanceGroup.ID, selected: Bool) {
         let ids = advance.advanceItems.filter { AdvanceGroup.ID(name: $0.accountName, kind: $0.accountKind) == id }.map(\.id)
         if selected { selectedIDs.formUnion(ids) } else { selectedIDs.subtract(ids) }
-        syncAmount()
+        syncAmountAndNote()
     }
 
     /// 「僅選此帳戶」:清空其他帳戶，只保留這個帳戶的全部。
     public func selectOnly(_ id: AdvanceGroup.ID) {
         selectedIDs = Set(advance.advanceItems.filter { AdvanceGroup.ID(name: $0.accountName, kind: $0.accountKind) == id }.map(\.id))
-        syncAmount()
+        syncAmountAndNote()
     }
 
-    /// 有明細時金額欄跟著勾選連動(畫面唯讀)。
-    private func syncAmount() {
+    /// 有明細時金額欄與預設備註跟著勾選連動(使用者手動改過備註則保留)。
+    private func syncAmountAndNote() {
         guard usesItemSelection else { return }
-        amountText = "\(selectedAmount.amount)"
+        amountText = "\(effectiveAmount.amount)"
+        if note.isEmpty || note == disburseDefaultNote || note == returnDefaultNote {
+            note = isReturnMode ? returnDefaultNote : disburseDefaultNote
+        }
     }
 
-    /// 載入撥款帳戶(家庭共同基金)。撥款帳戶與收款帳戶**都不預選**(上游 ADR 0011「顯式帳戶選取」，#113)，要使用者自己選。
+    /// 載入家庭共同基金帳戶;若為本人也一併載入個人帳戶以顯示反向繳回的可用餘額。
     public func load() async {
         do {
             fundAccounts = try await accounts.accounts(scope: .household).filter(Self.holdsMoney)
+            if currentUser == advance.memberID {
+                personalAccounts = try await accounts.accounts(scope: .personal).filter(Self.holdsMoney)
+            }
         } catch {
             errorMessage = error.localizedDescription
             return
@@ -176,12 +225,16 @@ public final class ReimbursementModel: Submitting {
     /// 送出;成功時回傳後端的訊息(畫面關閉 sheet 並顯示),並遞增資料版本讓其他畫面重抓。
     public func submit() async -> String? {
         errorMessage = nil
+        if isReturnBlockedByOwner {
+            errorMessage = "反向繳回共同基金須由該成員本人操作（不可動支他人個人私帳帳戶）"
+            return nil
+        }
         guard let fromAccountID else {
             errorMessage = "請選擇家庭共同基金帳戶"
             return nil
         }
         guard let toAccountID else {
-            errorMessage = "請選擇收款個人帳戶"
+            errorMessage = isReturnMode ? "請選擇扣款個人帳戶" : "請選擇收款個人帳戶"
             return nil
         }
         let amount: Money
@@ -191,27 +244,46 @@ public final class ReimbursementModel: Submitting {
                 errorMessage = "請至少勾選一筆要報銷的代墊明細"
                 return nil
             }
-            // canSubmit 只是停用按鈕:送出前也要檢查淨額(只剩退款時是負的)。
-            guard selectedAmount > .zero else {
-                errorMessage = PositiveAmount.invalidMessage(label: "報銷金額")
+            guard !isZeroNet else {
+                errorMessage = "勾選項目正負相抵為 $0，請直接使用「標記已額外處理」移出清單"
                 return nil
             }
-            amount = selectedAmount
+            amount = effectiveAmount
             advanceIDs = advance.advanceItems.map(\.id).filter { selectedIDs.contains($0) }
         } else {
             guard let manual = positiveAmount(amountText, label: "報銷金額") else { return nil }
             amount = manual
             advanceIDs = []
         }
-        guard let message = await submitting(failure: "撥款報銷失敗", {
+        let direction: ReimbursementDirection = isReturnMode ? .return : .disburse
+        let sentFrom = isReturnMode ? toAccountID : fromAccountID
+        let sentTo = isReturnMode ? fromAccountID : toAccountID
+        let failureMessage = isReturnMode ? "繳回共同基金失敗" : "撥款報銷失敗"
+        guard let message = await submitting(failure: failureMessage, {
             try await households.reimburse(Reimbursement(
-                memberID: advance.memberID, fromAccountID: fromAccountID, toAccountID: toAccountID, amount: amount,
-                date: date, note: note.trimmingCharacters(in: .whitespacesAndNewlines), advanceIDs: advanceIDs
+                memberID: advance.memberID, fromAccountID: sentFrom, toAccountID: sentTo, amount: amount,
+                date: date, note: note.trimmingCharacters(in: .whitespacesAndNewlines), advanceIDs: advanceIDs,
+                direction: direction
             ))
         }) else { return nil }
         dataVersion.bump()
         fundMemory?.remember(fromAccountID)
         receivingMemory?.remember(toAccountID)
+        return message
+    }
+
+    /// 在報銷表單內直接把勾選的待報銷明細標記為已額外處理(不動共同基金、不產生流水)。
+    public func markSettled() async -> String? {
+        errorMessage = nil
+        let ids = advance.advanceItems.map(\.id).filter { selectedIDs.contains($0) }
+        guard !ids.isEmpty else {
+            errorMessage = "請至少勾選一筆要標記已額外處理的代墊明細"
+            return nil
+        }
+        guard let message = await submitting(failure: "標記已額外處理失敗", {
+            try await households.markAdvancesSettled(for: advance.memberID, ids: ids)
+        }) else { return nil }
+        dataVersion.bump()
         return message
     }
 
