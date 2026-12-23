@@ -1,6 +1,6 @@
-# CLAUDE.md
+# AGENTS.md
 
-這份文件提供 Claude Code 在此 repository 工作時的指引。
+這份文件提供 coding agent 在此 repository 工作時的指引。
 
 ## 專案性質
 
@@ -37,6 +37,22 @@ warning 當 error 有三道：`Package.swift` 的 `treatAllWarnings`(只對 macO
 - **不直接 commit 到 `master`**:開 feature branch,push 後開 PR,合併時用 **merge commit**,不用 squash。
 - 文件、註解、commit message 一律用繁體中文(台灣用語),技術名詞保留英文。
 - 詞彙在 `GLOSSARY.md`,UI 規範在 `DESIGN.md`,功能對等清單在 `docs/parity.md`,難以逆轉的決策在 `docs/adr/`,一手來源研究在 `docs/research/`。
+
+## 版號規則
+
+格式是 `主版.次版.修訂`(`x.y.z`)。
+
+| 遞增 | 什麼時候 |
+|---|---|
+| 主版 `x` | 舊版不能再用，或產品大改版。由擁有者決定;正式版才到 `1.0.0` |
+| 次版 `y` | 新功能，或使用者明顯感覺得到的改變;修訂歸零 |
+| 修訂 `z` | 修正問題、小幅調整 |
+
+- 一版有多項改動時，取最高的一級。
+- 版號只增不減，發過的不重用。
+- 合併進 `master` 會自動上傳 TestFlight,所以要發佈的 PR 必須在同一個 PR 遞增版號。
+- 只改文件或 CI、不會上傳新版時，不遞增版號。
+- 要改的檔案與 build 號見 `docs/testflight.md`「版本號與 build 號」。
 
 ## 架構
 
