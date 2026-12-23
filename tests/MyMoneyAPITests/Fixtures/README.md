@@ -1,6 +1,6 @@
 # MyMoneyAPITests fixtures
 
-翻譯層(Seam 2)的測試只吃這裡的 fixture。每一份都是用專用測試帳號從 **prod** 錄下的**真實回應**,不照程式碼手寫(`CLAUDE.md`「測試慣例」)。測試用 `URLProtocol` stub 把 fixture 當成 HTTP body 回給 `APIClient`,HTTP 狀態碼寫在測試裡，對照下表。
+翻譯層(Seam 2)的測試只吃這裡的 fixture。每一份都是用專用測試帳號從 **prod** 錄下的**真實回應**,不照程式碼手寫。測試用 `URLProtocol` stub 把 fixture 當成 HTTP body 回給 `APIClient`,HTTP 狀態碼寫在測試裡，對照下表。
 
 ## 測試帳號
 
