@@ -22,9 +22,10 @@ struct TransactionsScreen: View {
             content
                 .skeletonTransition(value: model.phase)
                 .tabRootNavigation(Terms.ledger)
-                // 搜尋欄一直顯示在標題下方。iOS 26 起在 TabView 裡用預設位置時，CI 的 UI 階層裡找不到搜尋欄。
+                // 搜尋欄在大標題下方、隨內容捲走(#411)。iOS 26 起在 TabView 裡用預設位置時，CI 的 UI 階層裡找不到搜尋欄,
+                // 所以明確指定 navigationBarDrawer。
                 #if os(iOS)
-                .searchable(text: $model.keyword, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜尋備註、分類、帳戶或記帳人")
+                .searchable(text: $model.keyword, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜尋備註、分類、帳戶或記帳人")
                 #else
                 .searchable(text: $model.keyword, prompt: "搜尋備註、分類、帳戶或記帳人")
                 #endif

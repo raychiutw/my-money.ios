@@ -582,6 +582,8 @@ final class TransactionsUITests: XCTestCase {
         let fresh = XCUIApplication.launchUITesting(flags: ["-uiTestingManyTransactions"], signedIn: true)
         fresh.tabBars.buttons["記帳"].tap()
         let search = fresh.searchFields.firstMatch
+        // 搜尋欄預設收起(#411),往下拉才出現。
+        for _ in 0..<5 where !(search.exists && search.isHittable) { fresh.swipeDown() }
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.tap()
         search.typeText("分頁測試0")

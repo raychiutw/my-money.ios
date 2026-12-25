@@ -32,4 +32,17 @@ final class NavigationShellUITests: XCTestCase {
             XCTAssertTrue(app.buttons["toolbar.me"].isHittable, "「\(tab)」捲動後頭像點不到")
         }
     }
+
+    /// 記帳頁的搜尋欄在大標題下方、隨內容捲走(#411):預設收起,往下拉才出現;往上捲就收回去。
+    @MainActor
+    func testLedgerSearchFieldScrollsAwayWithContent() throws {
+        let app = XCUIApplication.launchUITesting(signedIn: true)
+        app.tabBars.buttons["記帳"].tap()
+        XCTAssertTrue(app.navigationBars["記帳"].staticTexts["記帳"].waitForExistence(timeout: 5))
+        let search = app.searchFields.firstMatch
+        for _ in 0..<5 where !(search.exists && search.isHittable) { app.swipeDown() }
+        XCTAssertTrue(search.isHittable, "往下拉之後看不到搜尋欄")
+        for _ in 0..<4 { ScrollSupport.nudge(app, by: 160) }
+        XCTAssertFalse(search.exists && search.isHittable, "往上捲之後搜尋欄還釘在畫面上")
+    }
 }
