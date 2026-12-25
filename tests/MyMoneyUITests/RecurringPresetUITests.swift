@@ -1,6 +1,6 @@
 import XCTest
 
-/// 記一筆的「帶入週期項目」(#361,上游 2631757):選單在表單第一區(類型之後、金額之前)，選了帶入金額與備註。
+/// 記一筆的「帶入週期項目」(#361,上游 2631757):「帶入」一列在金額下面,常用記帳選項與週期項目同一個下拉選單(#413)，選了帶入金額與備註。
 /// 資料來自 in-memory 範例(房租 12,000、家庭公帳)。
 final class RecurringPresetUITests: XCTestCase {
     override func setUpWithError() throws {

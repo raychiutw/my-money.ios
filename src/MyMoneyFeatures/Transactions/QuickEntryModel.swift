@@ -315,6 +315,12 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
         hasRecalled = true
     }
 
+    /// 「帶入」選「不套用(手動輸入)」:清掉週期項目與常用選項的標記,已填的金額、備註、分類不動。
+    public func clearBringIn() {
+        selectedPresetID = nil
+        activeQuickPresetID = nil
+    }
+
     /// 管理畫面更新常用選項後同步回記帳表單。
     public func syncQuickPresets(_ updated: [QuickEntryPreset]) {
         quickPresets = updated
@@ -346,6 +352,8 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
         didSet {
             guard selectedPresetID != oldValue,
                   let item = presetCandidates.first(where: { $0.id == selectedPresetID }) else { return }
+            // 常用記帳選項與週期項目互斥(#413):選了週期項目,「帶入」那一列只顯示它。
+            activeQuickPresetID = nil
             amountText = "\(item.amount.amount)"
             note = item.name
             guard !isCategoryChosen else { return }

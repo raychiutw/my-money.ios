@@ -55,9 +55,29 @@ public protocol TransactionForm: AnyObject, Observable {
     var saveAsQuickPreset: Bool { get set }
     var amountFocusToken: Int { get }
     func loadQuickPresets() async
+    /// 「帶入」選「不套用(手動輸入)」:清掉帶入的標記,已填的內容保留。
+    func clearBringIn()
     func applyQuickPreset(_ preset: QuickEntryPreset)
     func makeQuickPresetsManager() -> QuickPresetsManagerModel?
     func save() async -> Bool
+}
+
+/// 記一筆「帶入」一列的內容(#413):常用記帳選項與週期項目兩個區段;兩者都沒有就整列不顯示。
+public struct BringInMenu: Equatable, Sendable {
+    public let quickPresets: [QuickEntryPreset]
+    public let recurringItems: [RecurringItem]
+    /// 目前帶入的名稱(一列上的值);沒套用是 `nil`。
+    public let selectionTitle: String?
+
+    public var isEmpty: Bool { quickPresets.isEmpty && recurringItems.isEmpty }
+}
+
+extension TransactionForm {
+    public var bringInMenu: BringInMenu {
+        let title = selectedPresetID.flatMap { id in presetCandidates.first { $0.id == id }?.name }
+            ?? activeQuickPresetID.flatMap { id in quickPresets.first { $0.id == id }?.name }
+        return BringInMenu(quickPresets: quickPresets, recurringItems: presetCandidates, selectionTitle: title)
+    }
 }
 
 extension QuickEntryModel: TransactionForm {}
@@ -93,43 +113,20 @@ struct TransactionFormView<Model: TransactionForm>: View {
                     }
                 }
 
-                // 常用記帳選項（僅新增模式，上游 `b3c0a9e`、ADR-0049）：頂部橫向 CI 外框膠囊與管理入口。
-                if model.supportsQuickPresets {
-                    Section {
-                        VStack(alignment: .leading, spacing: 10) {
-                            quickPresetsHeader
-
-                            if !model.quickPresets.isEmpty {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 8) {
-                                        ForEach(model.quickPresets) { preset in
-                                            QuickPresetCapsuleButton(
-                                                preset: preset,
-                                                isSelected: model.activeQuickPresetID == preset.id
-                                            ) {
-                                                model.applyQuickPreset(preset)
-                                            }
-                                        }
-                                    }
-                                    .padding(.vertical, 2)
-                                }
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
+                // 金額放第一區(#412):一打開就對焦,AX5 的第一屏也看得到;帶入、帳戶、日期都在它下面。
+                Section {
+                    AmountField(
+                        "金額", text: $model.amountText,
+                        focus: $focusedField, equals: .amount, identifier: "quickEntry.amount"
+                    )
+                    .tapToFocus($focusedField, equals: .amount)
                 }
 
-                // 帶入週期項目:跟 web 一樣在類型之後、金額之前(iOS 的類型在導覽列，所以是表單第一區);選了帶入金額與備註。
-                if !model.presetCandidates.isEmpty {
+                // 「帶入」一列(#413,取代常用記帳膠囊與週期項目卡):一個下拉選單,常用記帳選項與週期項目兩個區段,
+                // 沒有任何選項就整列不顯示;套用的語意不變(上游 ADR 0049、2631757)。
+                if !model.bringInMenu.isEmpty {
                     Section {
-                        Picker(model.presetTitle, selection: $model.selectedPresetID) {
-                            Text("不套用(手動輸入)").tag(RecurringItemID?.none)
-                            ForEach(model.presetCandidates) { item in
-                                Text(item.presetLabel).tag(Optional(item.id))
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .accessibilityIdentifier("quickEntry.recurringPreset")
+                        bringInRow
                     }
                 }
 
@@ -189,14 +186,6 @@ struct TransactionFormView<Model: TransactionForm>: View {
                     Section("歸屬") {
                         InlineChoiceRows([(true, OwnershipName.household), (false, OwnershipName.personal)], selection: $model.isShared)
                     }
-                }
-
-                Section {
-                    AmountField(
-                        "金額", text: $model.amountText,
-                        focus: $focusedField, equals: .amount, identifier: "quickEntry.amount"
-                    )
-                    .tapToFocus($focusedField, equals: .amount)
                 }
 
                 // 備註放在金額正下方、分類格上面:金額欄一打開就對焦，數字鍵盤蓋住下半部，16 格分類很高，
@@ -315,30 +304,49 @@ struct TransactionFormView<Model: TransactionForm>: View {
         }
     }
 
-    @ViewBuilder
-    private var quickPresetsHeader: some View {
-        let title = Label("常用記帳選項", systemImage: "bolt.fill")
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
-        let manage = GlassCapsuleButton(
-            title: model.quickPresets.isEmpty ? "設定常用" : "管理常用",
-            systemImage: model.quickPresets.isEmpty ? "plus" : "slider.horizontal.3"
-        ) {
-            presetsManager = model.makeQuickPresetsManager()
-        }
-        .accessibilityIdentifier("quickEntry.managePresets")
-
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 8) {
-                title
-                manage
+    private var bringInRow: some View {
+        let menu = model.bringInMenu
+        return Menu {
+            if !menu.quickPresets.isEmpty {
+                Section("常用記帳選項") {
+                    ForEach(menu.quickPresets) { preset in
+                        Button {
+                            model.applyQuickPreset(preset)
+                        } label: {
+                            Label(preset.name, systemImage: model.activeQuickPresetID == preset.id ? "checkmark" : "bolt")
+                        }
+                    }
+                }
             }
-        } else {
-            HStack(spacing: 8) {
-                title
-                Spacer(minLength: 8)
-                manage
+            if !menu.recurringItems.isEmpty {
+                Section("週期項目") {
+                    ForEach(menu.recurringItems) { item in
+                        Button {
+                            model.selectedPresetID = item.id
+                        } label: {
+                            Label(item.presetLabel, systemImage: model.selectedPresetID == item.id ? "checkmark" : "repeat")
+                        }
+                    }
+                }
+            }
+            Section {
+                Button("不套用(手動輸入)") { model.clearBringIn() }
+                if model.supportsQuickPresets {
+                    Button {
+                        presetsManager = model.makeQuickPresetsManager()
+                    } label: {
+                        Label("管理常用記帳選項", systemImage: "slider.horizontal.3")
+                    }
+                    .accessibilityIdentifier("quickEntry.managePresets")
+                }
+            }
+        } label: {
+            LabeledContent("帶入") {
+                Text(menu.selectionTitle ?? "常用、週期項目")
+                    .foregroundStyle(menu.selectionTitle == nil ? Color.secondary : Color.ciText)
+                    .multilineTextAlignment(.trailing)
             }
         }
+        .accessibilityIdentifier("quickEntry.recurringPreset")
     }
 }

@@ -9,6 +9,10 @@ enum ScrollSupport {
         // sheet 蓋住 tab bar:底下只有畫面的下緣。
         let tabBar = inSheet ? app.tabBars.element(boundBy: 99) : app.tabBars.firstMatch
         let window = app.windows.firstMatch
+        // 記一筆一打開金額欄就對焦(#412 金額在最上面):鍵盤開著時表單拖不動,先按「完成」收起鍵盤。
+        if inSheet, app.keyboards.firstMatch.exists, app.buttons["完成"].firstMatch.exists {
+            app.buttons["完成"].firstMatch.tap()
+        }
         let top = window.frame.minY + 130
         for attempt in 0..<40 {
             let bottom = (tabBar.exists ? tabBar.frame.minY : window.frame.maxY) - 8
