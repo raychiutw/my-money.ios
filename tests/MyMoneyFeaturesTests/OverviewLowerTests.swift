@@ -84,7 +84,7 @@ struct OverviewLowerTests {
         #expect(net.spokenTitle == "當月淨收支(家庭公帳)")
     }
 
-    @Test("警示色:可支配現金與當月淨收支是負數時、信用卡待繳大於 0 時")
+    @Test("警示色:只有可支配現金(存量)是負數時;淨收支與信用卡待繳是流量,不上紅(#409)")
     func tileWarnings() async throws {
         let negative = BalanceSummary(
             cashTotal: .zero, bankBalanceTotal: Money(1000), billedDebtTotal: Money(500), unbilledDebtTotal: .zero,
@@ -93,8 +93,8 @@ struct OverviewLowerTests {
         let overview = await loaded(accounts: InMemoryAccountRepository(accounts: [], summary: negative))
 
         let flags = overview.summaryTiles.map(\.isWarning)
-        // 可支配現金 -97,799 是負數;當月淨收支是來自範例交易的 +44,000;信用卡待繳 500 大於 0。
-        #expect(flags == [true, false, true])
+        // 可支配現金 -97,799 是負數;當月淨收支是來自範例交易的 +44,000;信用卡待繳 500 是帶 − 的流量,不是警示。
+        #expect(flags == [true, false, false])
         let settled = await loaded(accounts: InMemoryAccountRepository(accounts: [], summary: .zero))
         #expect(settled.summaryTiles.map(\.isWarning) == [false, false, false])
     }
@@ -109,7 +109,7 @@ struct OverviewLowerTests {
 
         let tiles = overview.summaryTiles
         #expect(tiles.map(\.text) == ["−$97,799", "+$43,750", "−$9,178"])
-        #expect(tiles.map(\.tone) == [.negative, .positive, .negative])
+        #expect(tiles.map(\.tone) == [.negative, .positive, .neutral], "只有存量為負是紅;信用卡待繳是流量,文字主色加 −")
         let healthy = await loaded(accounts: InMemoryAccountRepository(accounts: [], summary: .zero))
         #expect(healthy.summaryTiles.map(\.text) == ["$0", "+$43,750", "$0"])
         #expect(healthy.summaryTiles.map(\.tone) == [.neutral, .positive, .neutral], "存量為正維持一般色、不上綠;沒有待繳不是紅色")
@@ -136,7 +136,7 @@ struct OverviewLowerTests {
         #expect(overview.accountCards[0].isDue)
         #expect(!overview.accountCards[1].isDue)
         #expect(overview.accountCards.map(\.amountText) == ["−$1,000", "$0"], "待繳是負數(後端的值是正數,顯示層加號)")
-        #expect(overview.accountCards.map(\.tone) == [.negative, .neutral])
+        #expect(overview.accountCards.map(\.tone) == [.neutral, .neutral], "信用卡待繳不上紅(#409)")
     }
 
     @Test("現金與活存帳戶卡片:VoiceOver 念名稱、類型、歸屬、餘額")

@@ -357,7 +357,7 @@ public struct SummaryTile: Identifiable, Hashable, Sendable {
     public let title: String
     /// VoiceOver 念的正名。
     public let spokenTitle: String
-    /// 數字的呈現(#202、#208):可支配現金是存量、當月淨收支依正負帶 +/−、信用卡待繳是負數。
+    /// 數字的呈現(#202、#208、#409):可支配現金是存量(負才紅)、當月淨收支依正負帶 +/−(正數綠)、信用卡待繳是帶 − 的流量(一般色)。
     public let presentation: AmountPresentation
     public var amount: Money { presentation.amount }
     public var text: String { presentation.text }
