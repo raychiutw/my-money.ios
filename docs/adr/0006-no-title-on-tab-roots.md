@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [ADR-0014](0014-large-titles-on-tab-roots.md)
 ---
 
 # 五個 tab 的首頁不顯示標題與副標題，篩選狀態改由篩選按鈕的圖示表達
