@@ -25,6 +25,7 @@ struct MeSheet: View {
             }
             .navigationTitle("我的")
             .inlineNavigationTitle()
+            .task { await screens.quickEntry.loadQuickPresets() }
             .errorAlert("無法刪除帳號", message: deletion.errorMessage) { deletion.clearError() }
             .toolbar {
                 // 不放 `.confirmationAction`:iOS 26 會把它畫成 accent 填滿的主要動作鈕(ADR-0008)。
@@ -70,6 +71,18 @@ struct MeSheet: View {
                 BotScreen(model: screens.bot)
             }
             .accessibilityIdentifier("me.bot")
+            // 常用記帳選項(#414):管理入口從總覽快捷列搬來這裡,push 進管理頁;右邊是目前筆數。
+            NavigationLink {
+                QuickPresetsManagerPage(quickEntry: screens.quickEntry)
+            } label: {
+                LabeledContent("常用記帳選項") {
+                    Text(screens.quickEntry.quickPresetsCountText)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(screens.quickEntry.quickPresetsRowSpokenText)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("me.quickPresets")
             NavigationLink("帳號安全") {
                 AccountSecurityScreen(
                     model: screens.accountSecurity,
@@ -147,6 +160,25 @@ struct MeSheet: View {
         } footer: {
             Text(appVersion.text)
                 .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// 「我的」→ 常用記帳選項(#414):建立管理 model 一次,push 的管理頁沒有自己的 ✕。
+private struct QuickPresetsManagerPage: View {
+    let quickEntry: QuickEntryModel
+    @State private var manager: QuickPresetsManagerModel?
+
+    var body: some View {
+        Group {
+            if let manager {
+                QuickPresetsManagerView(model: manager, isPushed: true)
+            } else {
+                ContentUnavailableView("無法管理常用記帳選項", systemImage: "bolt.slash")
+            }
+        }
+        .onAppear {
+            if manager == nil { manager = quickEntry.makeQuickPresetsManager() }
         }
     }
 }

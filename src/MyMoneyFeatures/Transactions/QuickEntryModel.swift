@@ -329,6 +329,10 @@ public final class QuickEntryModel: Submitting, JointAccountGuarded {
         }
     }
 
+    /// 「我的」→「常用記帳選項」一列右側的筆數(#414)。
+    public var quickPresetsCountText: String { "\(quickPresets.count) 筆" }
+    public var quickPresetsRowSpokenText: String { "常用記帳選項,\(quickPresets.count) 筆" }
+
     /// 開啟常用記帳選項管理 sheet（回傳 `nil` 表示未注入 repository）。
     public func makeQuickPresetsManager() -> QuickPresetsManagerModel? {
         guard let quickPresetsRepository else { return nil }

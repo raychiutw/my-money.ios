@@ -31,7 +31,7 @@ final class LoginFlowUITests: XCTestCase {
 
         XCTAssertFalse(app.buttons["週期收支"].exists, "規劃已搬到總覽的功能入口，「我的」不該還有")
 
-        app.buttons["me.signOut"].tap()
+        app.meSignOut.tap()
 
         let entry = app.buttons["login.entry"]
         XCTAssertTrue(entry.waitForExistence(timeout: 5), "一般登入的人登出後沒有顯示登入入口頁")
@@ -57,7 +57,7 @@ final class LoginFlowUITests: XCTestCase {
         )
 
         app.openMe()
-        app.buttons["me.signOut"].tap()
+        app.meSignOut.tap()
 
         let entry = app.buttons["login.entry"]
         XCTAssertTrue(entry.waitForExistence(timeout: 5), "Face ID 登入的人登出後沒有顯示登入入口頁")
@@ -74,7 +74,7 @@ final class LoginFlowUITests: XCTestCase {
     func testSignOutEntrySurvivesRelaunchAndClosingSignInReturnsToIt() throws {
         let app = XCUIApplication.launchUITesting(signedIn: true)
         app.openMe()
-        app.buttons["me.signOut"].tap()
+        app.meSignOut.tap()
         XCTAssertTrue(app.buttons["login.entry"].waitForExistence(timeout: 5), "登出後沒有顯示登入入口頁")
         app.terminate()
 

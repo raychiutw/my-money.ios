@@ -108,7 +108,7 @@ extension AppLockUITests {
 
         // 登出再登入:不再問。
         app.openMe()
-        app.buttons["me.signOut"].tap()
+        app.meSignOut.tap()
         app.signInWithSampleAccount()
         XCTAssertFalse(app.alerts.buttons["暫時不要"].waitForExistence(timeout: 3), "登出再登入不該再問")
     }
@@ -136,7 +136,7 @@ extension AppLockUITests {
             flags: ["-uiTestingAppLock", "-uiTestingAuthResult", "fail", "-uiTestingLockGrace", "2"], signedIn: true
         )
         app.openMe()
-        let signOut = app.buttons["me.signOut"]
+        let signOut = app.meSignOut
         XCTAssertTrue(signOut.waitForExistence(timeout: 5), "「我的」沒有打開")
 
         XCUIDevice.shared.press(.home)
@@ -167,7 +167,7 @@ extension AppLockUITests {
     func testBiometricSignInSwitchIsHiddenWithoutBiometry() throws {
         let app = XCUIApplication.launchUITesting(signedIn: true)
         app.openMe()
-        XCTAssertTrue(app.buttons["me.signOut"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.meSignOut.waitForExistence(timeout: 5))
         XCTAssertFalse(app.switches["me.biometricSignIn"].exists, "沒有生物辨識不該顯示 Face ID 登入開關")
     }
 }

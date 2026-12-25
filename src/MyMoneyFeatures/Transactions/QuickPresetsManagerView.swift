@@ -6,13 +6,23 @@ public struct QuickPresetsManagerView: View {
     @Bindable var model: QuickPresetsManagerModel
     @Environment(\.dismiss) private var dismiss
     @State private var editorModel: QuickPresetEditorModel?
+    /// 內嵌在別的 NavigationStack 裡 push 進來(「我的」→ 常用記帳選項,#414):不自己包導覽堆疊、不放 ✕(有返回鈕)。
+    private let isPushed: Bool
 
-    public init(model: QuickPresetsManagerModel) {
+    public init(model: QuickPresetsManagerModel, isPushed: Bool = false) {
         self.model = model
+        self.isPushed = isPushed
     }
 
     public var body: some View {
-        NavigationStack {
+        if isPushed {
+            content
+        } else {
+            NavigationStack { content }
+        }
+    }
+
+    private var content: some View {
             List {
                 if model.presets.isEmpty {
                     Section {
@@ -64,7 +74,7 @@ public struct QuickPresetsManagerView: View {
             .navigationTitle("管理常用記帳選項")
             .inlineNavigationTitle()
             .toolbar {
-                SheetCloseButton { dismiss() }
+                if !isPushed { SheetCloseButton { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         editorModel = model.makeCreateEditor()
@@ -85,7 +95,9 @@ public struct QuickPresetsManagerView: View {
                 "刪除常用記帳選項",
                 isPresented: Binding(
                     get: { model.pendingDelete != nil },
-                    set: { if !$0 { model.pendingDelete = nil } }
+                    // 不在這裡清掉:按「刪除」時系統先把 alert 收起(呼叫這個 setter),`Task` 裡的 `confirmDelete()` 才開始跑,
+                    // 這時 `pendingDelete` 已經是 nil 就什麼都不刪(UI 測試抓到)。取消、刪除成功與失敗各自清掉。
+                    set: { _ in }
                 ),
                 presenting: model.pendingDelete
             ) { _ in
@@ -98,7 +110,6 @@ public struct QuickPresetsManagerView: View {
             } message: { preset in
                 Text("確定要刪除「\(preset.name)」嗎？已建立的\(Terms.transactions)不受影響。")
             }
-        }
     }
 }
 
