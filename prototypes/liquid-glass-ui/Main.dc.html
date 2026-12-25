@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>互動 prototype:四種導覽外殼</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.b{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-align:inherit}
+.b:focus-visible,input:focus-visible{outline:2px solid var(--ciText);outline-offset:2px}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);border:.5px solid var(--glassEdge);box-shadow:0 6px 24px rgba(0,0,0,.10),inset 0 1px 0 var(--glassHi)}
+.circ{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+.cap{border-radius:999px}
+.card{background:var(--surface);border-radius:22px;overflow:hidden}
+.row{display:flex;align-items:center}
+.t2{color:var(--sec)}
+.num{font-variant-numeric:tabular-nums}
+.sep{height:.5px;background:var(--sep);margin-left:16px}
+.chip{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--chip);color:var(--sec);white-space:nowrap}
+.rp{background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+@media (prefers-reduced-motion: reduce){.mv{transition:none!important}}
+</style>
+</helmet>
+<div style="width:1240px;height:940px;box-sizing:border-box;padding:32px;display:flex;gap:40px;background:#E4E2E9;font-family:-apple-system,'SF Pro Text','PingFang TC','Noto Sans TC',system-ui,sans-serif;color:#1c1c1e">
+
+<!-- ===== 手機 ===== -->
+<div style="width:418px;height:876px;flex:none;border-radius:66px;background:#0f0f11;padding:14px;box-sizing:border-box;box-shadow:0 30px 60px rgba(0,0,0,.28)">
+<div style="position:relative;width:390px;height:848px;border-radius:52px;overflow:hidden;background:var(--bg);color:var(--label);font-family:-apple-system,'SF Pro Text','PingFang TC','Noto Sans TC',system-ui,sans-serif;{{theme}}">
+
+<!-- 內容層(不用玻璃) -->
+<div style="position:absolute;inset:0;overflow-y:auto;padding:{{padTop}}px 16px 176px;box-sizing:border-box;z-index:1">
+
+<sc-if value="{{ showLarge }}" hint-placeholder-val="{{ true }}">
+<h1 style="margin:0 0 14px 4px;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:.2px">{{tabTitle}}</h1>
+</sc-if>
+
+<!-- 記帳 -->
+<sc-if value="{{ tabLedger }}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{ ledgerSearchField }}" hint-placeholder-val="{{ false }}">
+<label class="row" style="gap:8px;height:44px;border-radius:14px;background:var(--chip);padding:0 12px;margin-bottom:12px">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--sec)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4"/></svg>
+<input value="{{q}}" onInput="{{ onQ }}" placeholder="搜尋備註、分類、帳戶或記帳人" aria-label="搜尋" style="flex:1;border:0;background:none;font:inherit;font-size:15px;color:var(--label);outline-offset:6px;min-width:0">
+</label>
+</sc-if>
+<sc-if value="{{ ledgerMonthPill }}" hint-placeholder-val="{{ true }}">
+<div class="row" style="justify-content:space-between;margin-bottom:12px;gap:8px">
+<div class="glass cap row" style="height:44px;padding:0 4px">
+<button class="b circ" style="width:40px;height:40px" aria-label="上一月" onClick="{{ prevMonth }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<span style="font-weight:600;font-size:15px;padding:0 6px">{{monthLabel}}</span>
+<button class="b circ" style="width:40px;height:40px;opacity:{{nextOpacity}}" aria-label="下一月" onClick="{{ nextMonth }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+</div>
+<sc-if value="{{ isC }}" hint-placeholder-val="{{ false }}">
+<button class="b glass cap row" style="height:44px;padding:0 16px;gap:6px;font-weight:600;font-size:15px" onClick="{{ openFilter }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>篩選</button>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ isC }}" hint-placeholder-val="{{ false }}">
+<div class="glass cap row" style="padding:4px;margin-bottom:12px">
+<sc-for list="{{ scopeOpts }}" as="o" hint-placeholder-count="3">
+<button class="b cap" style="flex:1;height:36px;text-align:center;font-size:14px;font-weight:600;background:{{o.bg}};box-shadow:{{o.sh}}" onClick="{{ o.go }}">{{o.label}}</button>
+</sc-for>
+</div>
+<label class="row" style="gap:8px;height:44px;border-radius:14px;background:var(--chip);padding:0 12px;margin-bottom:12px">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--sec)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4"/></svg>
+<input value="{{q}}" onInput="{{ onQ }}" placeholder="搜尋備註、分類、帳戶或記帳人" aria-label="搜尋" style="flex:1;border:0;background:none;font:inherit;font-size:15px;color:var(--label);min-width:0">
+</label>
+</sc-if>
+
+<div class="card" style="padding:16px;margin-bottom:16px">
+<div class="t2" style="font-size:13px">本月淨收支</div>
+<div class="num" style="font-size:30px;font-weight:700;margin:2px 0 10px">{{net}}</div>
+<div class="row" style="justify-content:space-between;font-size:13px">
+<span class="t2">收入 <b class="num" style="color:{{incColor}}">{{inc}}</b></span>
+<span class="t2">支出 <b class="num" style="color:{{expColor}}">{{exp}}</b></span>
+</div>
+</div>
+
+<sc-for list="{{ days }}" as="d" hint-placeholder-count="2">
+<div class="row" style="justify-content:space-between;padding:4px 6px 8px;font-size:13px"><span class="t2" style="font-weight:600">{{d.label}}</span><span class="t2 num">{{d.total}}</span></div>
+<div class="card" style="margin-bottom:14px">
+<sc-for list="{{ d.rows }}" as="r" hint-placeholder-count="2">
+<div style="padding:13px 16px">
+<div class="row" style="gap:10px">
+<div style="width:28px;height:28px;border-radius:50%;background:var(--ciTint);color:var(--ciText);font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center">{{r.who}}</div>
+<span style="font-weight:600;font-size:16px;flex:1">{{r.cat}}</span>
+<span class="t2" style="letter-spacing:2px;font-weight:700" aria-hidden="true">···</span>
+</div>
+<div class="row" style="justify-content:space-between;align-items:flex-start;margin-top:8px;gap:8px">
+<div class="row" style="gap:6px;flex-wrap:wrap"><span class="chip">{{r.own}}</span><span class="chip">{{r.acct}}</span></div>
+<div style="text-align:right;flex:none"><div class="num" style="font-weight:600;font-size:16px;color:{{r.color}}">{{r.amt}}</div><sc-if value="{{ r.hasBal }}" hint-placeholder-val="{{ true }}"><div class="num t2" style="font-size:11px;margin-top:1px">{{r.bal}}</div></sc-if></div>
+</div>
+<div class="t2" style="font-size:13px;margin-top:2px">{{r.note}}</div>
+</div>
+<sc-if value="{{ r.sep }}" hint-placeholder-val="{{ true }}"><div class="sep"></div></sc-if>
+</sc-for>
+</div>
+</sc-for>
+<sc-if value="{{ noRows }}" hint-placeholder-val="{{ false }}"><div class="t2" style="text-align:center;padding:40px 0;font-size:15px">沒有符合的收支明細</div></sc-if>
+</sc-if>
+
+<!-- 總覽 -->
+<sc-if value="{{ tabOverview }}" hint-placeholder-val="{{ false }}">
+<div class="card" style="padding:18px;margin-bottom:16px">
+<div class="t2" style="font-size:13px">淨可用餘額</div>
+<div class="num" style="font-size:36px;font-weight:700;margin:2px 0 12px">$128,430</div>
+<div class="row" style="gap:12px">
+<div style="flex:1;background:var(--chip);border-radius:14px;padding:10px 12px"><div class="t2" style="font-size:12px">本月收入</div><div class="num" style="font-weight:700;color:{{incColor}}">+$45,000</div></div>
+<div style="flex:1;background:var(--chip);border-radius:14px;padding:10px 12px"><div class="t2" style="font-size:12px">本月支出</div><div class="num" style="font-weight:700;color:{{expColor}}">−$14,255</div></div>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px">
+<sc-for list="{{ features }}" as="f" hint-placeholder-count="4">
+<button class="b card" style="padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-height:84px" onClick="{{ f.go }}">
+<span style="font-weight:600;font-size:16px">{{f.name}}</span><span class="t2" style="font-size:13px">{{f.sub}}</span>
+</button>
+</sc-for>
+</div>
+<div class="t2" style="font-size:13px;font-weight:600;padding:0 6px 8px">信用卡</div>
+<button class="b card" style="width:100%;padding:14px 16px;display:block" onClick="{{ openCard }}">
+<div class="row" style="justify-content:space-between"><span style="font-weight:600;font-size:16px">iOS 測試信用卡</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--sec)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></div>
+<div class="row" style="justify-content:space-between;margin-top:6px;font-size:13px"><span class="t2">已出帳待繳</span><b class="num" style="color:{{expColor}}">−$5,000</b></div>
+<div class="row" style="justify-content:space-between;margin-top:4px;font-size:13px"><span class="t2">扣款 玉山活存・餘額 $50,120</span><span style="color:var(--green);font-weight:600">餘額充足</span></div>
+</button>
+</sc-if>
+
+<!-- 帳戶 -->
+<sc-if value="{{ tabAccounts }}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{ acctGroups }}" as="g" hint-placeholder-count="3">
+<div class="t2" style="font-size:13px;font-weight:600;padding:0 6px 8px">{{g.h}}</div>
+<div class="card" style="margin-bottom:18px">
+<sc-for list="{{ g.rows }}" as="a" hint-placeholder-count="2">
+<button class="b" style="width:100%;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px" onClick="{{ a.go }}">
+<span><span style="font-weight:600;font-size:16px;display:block">{{a.name}}</span><span class="t2" style="font-size:12px">{{a.sub}}</span></span>
+<span class="row" style="gap:8px"><b class="num" style="font-size:16px;color:{{a.color}}">{{a.val}}</b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--sec)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>
+</button>
+<sc-if value="{{ a.sep }}" hint-placeholder-val="{{ true }}"><div class="sep"></div></sc-if>
+</sc-for>
+</div>
+</sc-for>
+</sc-if>
+
+<!-- 家庭 -->
+<sc-if value="{{ tabFamily }}" hint-placeholder-val="{{ false }}">
+<div class="card" style="padding:16px;margin-bottom:16px"><div class="t2" style="font-size:13px">家庭公帳餘額</div><div class="num" style="font-size:30px;font-weight:700;margin-top:2px">$86,200</div></div>
+<div class="t2" style="font-size:13px;font-weight:600;padding:0 6px 8px">成員</div>
+<div class="card">
+<sc-for list="{{ members }}" as="m" hint-placeholder-count="3">
+<div class="row" style="padding:12px 16px;gap:12px">
+<div style="width:36px;height:36px;border-radius:50%;background:var(--ciTint);color:var(--ciText);font-weight:700;display:flex;align-items:center;justify-content:center">{{m.who}}</div>
+<span style="flex:1"><span style="font-weight:600;display:block">{{m.name}}</span><span class="t2" style="font-size:12px">{{m.role}}</span></span>
+<span class="num t2" style="font-size:13px">{{m.paid}}</span>
+</div>
+<sc-if value="{{ m.sep }}" hint-placeholder-val="{{ true }}"><div class="sep"></div></sc-if>
+</sc-for>
+</div>
+</sc-if>
+
+<!-- 統計 -->
+<sc-if value="{{ tabStats }}" hint-placeholder-val="{{ false }}">
+<div class="card" style="padding:18px;margin-bottom:16px">
+<div class="t2" style="font-size:13px;margin-bottom:12px">支出分類 · {{monthLabel}}</div>
+<div class="row" style="gap:18px">
+<div style="width:116px;height:116px;border-radius:50%;background:{{donut}};flex:none;position:relative"><div style="position:absolute;inset:26px;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px" class="num">$14,255</div></div>
+<div style="flex:1;display:flex;flex-direction:column;gap:7px">
+<sc-for list="{{ cats }}" as="c" hint-placeholder-count="4"><div class="row" style="gap:8px;font-size:13px"><span style="width:10px;height:10px;border-radius:50%;background:{{c.color}};flex:none"></span><span style="flex:1">{{c.name}}</span><span class="t2 num">{{c.pct}}</span></div></sc-for>
+</div>
+</div>
+</div>
+<div class="card" style="padding:16px">
+<div class="t2" style="font-size:13px;margin-bottom:10px">每日支出</div>
+<div class="row" style="align-items:flex-end;gap:6px;height:90px">
+<sc-for list="{{ bars }}" as="x" hint-placeholder-count="12"><div style="flex:1;height:{{x.h}}px;border-radius:5px 5px 2px 2px;background:var(--ciText);opacity:.75"></div></sc-for>
+</div>
+</div>
+</sc-if>
+</div>
+
+<!-- 頂端柔和邊緣(scroll edge effect):不蓋工具列以外的內容 -->
+<div style="position:absolute;left:0;right:0;top:0;height:{{fadeH}}px;z-index:5;pointer-events:none;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);background:linear-gradient(var(--bg) 40%,transparent)"></div>
+
+<!-- 頂端控制:A、D 標準工具列 -->
+<sc-if value="{{ topStd }}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;top:58px;left:16px;right:16px;z-index:6;display:flex;justify-content:flex-end;align-items:center;gap:8px">
+<sc-if value="{{ hasCaps }}" hint-placeholder-val="{{ true }}">
+<div class="glass cap row" style="height:44px;padding:0 2px">
+<button class="b circ" aria-label="{{filterLabel}}" style="color:{{filterColor}}" onClick="{{ onFilter }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg></button>
+<button class="b circ" aria-label="記一筆" onClick="{{ openAdd }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+</div>
+</sc-if>
+<button class="b circ" aria-label="我的" style="background:var(--ciTint);color:var(--ciText);font-weight:700;font-size:16px" onClick="{{ openMe }}">小</button>
+</div>
+</sc-if>
+
+<!-- 頂端控制:B 視角與頭像、月份與篩選膠囊 -->
+<sc-if value="{{ isB }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;top:58px;left:16px;right:16px;z-index:6;display:flex;justify-content:space-between;align-items:center">
+<button class="b glass cap row" style="height:44px;padding:0 16px;gap:6px;font-weight:600;font-size:15px" onClick="{{ toggleMenu }}">{{scopeLabel}}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+<span style="font-weight:600;font-size:17px;position:absolute;left:0;right:0;text-align:center;pointer-events:none">{{tabTitle}}</span>
+<button class="b circ" aria-label="我的" style="background:var(--ciTint);color:var(--ciText);font-weight:700;font-size:16px" onClick="{{ openMe }}">小</button>
+</div>
+<sc-if value="{{ tabLedger }}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;top:112px;left:0;right:0;z-index:6;display:flex;gap:8px;padding:0 16px;overflow-x:auto">
+<div class="glass cap row" style="height:40px;padding:0 2px;flex:none">
+<button class="b circ" style="width:36px;height:36px" aria-label="上一月" onClick="{{ prevMonth }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<span style="font-weight:600;font-size:14px;padding:0 2px">{{monthLabel}}</span>
+<button class="b circ" style="width:36px;height:36px;opacity:{{nextOpacity}}" aria-label="下一月" onClick="{{ nextMonth }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+</div>
+<button class="b glass cap row" style="height:40px;padding:0 14px;font-weight:600;font-size:14px;white-space:nowrap;flex:none;gap:4px;color:{{typeColor}}" onClick="{{ openFilter }}">類型:{{typeLabel}}</button>
+<button class="b glass cap row" style="height:40px;padding:0 14px;font-weight:600;font-size:14px;white-space:nowrap;flex:none" onClick="{{ openFilter }}">分類</button>
+<button class="b glass cap row" style="height:40px;padding:0 14px;font-weight:600;font-size:14px;white-space:nowrap;flex:none;gap:6px" onClick="{{ openFilter }}">更多篩選</button>
+</div>
+</sc-if>
+</sc-if>
+
+<!-- 頂端控制:C 只有頭像 -->
+<sc-if value="{{ isC }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;top:58px;right:16px;z-index:6">
+<button class="b circ" aria-label="我的" style="background:var(--ciTint);color:var(--ciText);font-weight:700;font-size:16px" onClick="{{ openMe }}">小</button>
+</div>
+</sc-if>
+
+<!-- 下往上之外的:push 頁(往右滑入) -->
+<div class="mv" style="position:absolute;inset:0;z-index:8;background:var(--bg);overflow-y:auto;{{pushStyle}}">
+<div style="padding:112px 16px 176px;box-sizing:border-box">
+<sc-for list="{{ pushSections }}" as="s" hint-placeholder-count="2">
+<div class="t2" style="font-size:13px;font-weight:600;padding:0 6px 8px">{{s.h}}</div>
+<div class="card" style="margin-bottom:18px">
+<sc-for list="{{ s.rows }}" as="r" hint-placeholder-count="3">
+<div class="row" style="justify-content:space-between;padding:13px 16px;font-size:16px"><span>{{r.k}}</span><span class="num" style="color:{{r.c}};font-weight:600">{{r.v}}</span></div>
+<sc-if value="{{ r.sep }}" hint-placeholder-val="{{ true }}"><div class="sep"></div></sc-if>
+</sc-for>
+</div>
+</sc-for>
+</div>
+<div style="position:absolute;left:0;right:0;top:0;height:118px;pointer-events:none;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);background:linear-gradient(var(--bg) 40%,transparent)"></div>
+<div style="position:absolute;top:58px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center">
+<button class="b glass circ" aria-label="返回" onClick="{{ back }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<span style="font-weight:600;font-size:17px">{{pushTitle}}</span>
+<button class="b glass circ" aria-label="更多動作" style="font-weight:700;letter-spacing:1px">···</button>
+</div>
+</div>
+
+<!-- 底部控制 -->
+<sc-if value="{{ hasAccessory }}" hint-placeholder-val="{{ false }}">
+<div class="glass cap row" style="position:absolute;left:16px;right:16px;bottom:100px;height:52px;z-index:9;padding:0 6px;gap:10px;justify-content:space-between">
+<button class="b cap row" style="height:40px;padding:0 18px;gap:6px;background:var(--ci);color:#fff;font-weight:700;font-size:15px" onClick="{{ openAdd }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>記一筆</button>
+<span class="t2 num" style="font-size:13px;padding-right:12px">今天 3 筆 · {{todayTotal}}</span>
+</div>
+</sc-if>
+
+<sc-if value="{{ barNormal }}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;left:16px;right:16px;bottom:24px;z-index:9;display:flex;gap:8px;align-items:center">
+<div class="glass cap row" style="flex:1;height:64px;padding:0 5px;gap:2px;min-width:0">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5">
+<button class="b cap" style="flex:1;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:{{t.c}};background:{{t.bg}};font-size:10.5px;font-weight:600;min-width:0" aria-label="{{t.label}}" onClick="{{ t.go }}">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.d}}"/></svg>{{t.label}}
+</button>
+</sc-for>
+</div>
+<sc-if value="{{ circSearch }}" hint-placeholder-val="{{ false }}"><button class="b glass circ" style="width:64px;height:64px" aria-label="搜尋" onClick="{{ startSearch }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4"/></svg></button></sc-if>
+<sc-if value="{{ circPlus }}" hint-placeholder-val="{{ false }}"><button class="b circ" style="width:64px;height:64px;background:var(--ci);color:#fff;box-shadow:0 8px 24px rgba(226,60,82,.4),inset 0 1px 0 rgba(255,255,255,.35)" aria-label="記一筆" onClick="{{ openAdd }}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ searching }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:16px;right:16px;bottom:24px;z-index:9;display:flex;gap:8px;align-items:center">
+<label class="glass cap row" style="flex:1;height:64px;padding:0 20px;gap:10px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--sec)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4"/></svg>
+<input value="{{q}}" onInput="{{ onQ }}" placeholder="搜尋備註、分類、帳戶或記帳人" aria-label="搜尋" style="flex:1;border:0;background:none;font:inherit;font-size:16px;color:var(--label);min-width:0">
+</label>
+<button class="b glass circ" style="width:64px;height:64px" aria-label="取消搜尋" onClick="{{ endSearch }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+</sc-if>
+
+<!-- 選單(pull-down) -->
+<sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+<button class="b" style="position:absolute;inset:0;z-index:10" aria-label="關閉選單" onClick="{{ closeMenu }}"></button>
+<div class="glass" style="position:absolute;z-index:11;top:112px;{{menuPos}}width:210px;border-radius:22px;padding:6px">
+<sc-for list="{{ scopeMenu }}" as="o" hint-placeholder-count="3">
+<button class="b row" style="width:100%;height:44px;padding:0 14px;gap:10px;font-size:16px;border-radius:14px;box-sizing:border-box" onClick="{{ o.go }}"><span style="width:18px">
+<sc-if value="{{ o.on }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></sc-if></span>{{o.label}}</button>
+</sc-for>
+</div>
+</sc-if>
+
+<!-- 遮罩 -->
+<button class="b mv" aria-label="關閉" style="position:absolute;inset:0;z-index:12;background:var(--scrim);{{scrimStyle}}" onClick="{{ closeSheet }}"></button>
+
+<!-- sheet:記一筆(由下往上) -->
+<div class="mv" style="position:absolute;left:0;right:0;bottom:0;top:62px;z-index:13;border-radius:38px 38px 0 0;background:var(--sheet);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);box-shadow:0 -10px 40px rgba(0,0,0,.18);overflow-y:auto;{{addStyle}}">
+<div style="width:36px;height:5px;border-radius:3px;background:var(--sep);margin:7px auto 0"></div>
+<div class="row" style="justify-content:space-between;padding:12px 16px 8px">
+<button class="b glass circ" aria-label="關閉" onClick="{{ closeSheet }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<div class="glass cap row" style="padding:3px;gap:2px">
+<sc-for list="{{ typeSeg }}" as="o" hint-placeholder-count="2"><button class="b cap" style="height:38px;padding:0 18px;text-align:center;font-weight:600;font-size:15px;background:{{o.bg}};box-shadow:{{o.sh}}" onClick="{{ o.go }}">{{o.label}}</button></sc-for>
+</div>
+<button class="b circ" aria-label="儲存" style="background:var(--ci);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)" onClick="{{ closeSheet }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+</div>
+<div style="padding:4px 16px 40px">
+<div class="card" style="padding:14px 16px;margin-bottom:12px">
+<div class="t2" style="font-size:12px">金額</div>
+<div class="row" style="gap:6px"><span style="font-size:28px;font-weight:700">$</span><input inputmode="numeric" value="{{amt}}" onInput="{{ onAmt }}" placeholder="0" aria-label="金額" style="flex:1;min-width:0;border:0;background:none;font:inherit;font-size:34px;font-weight:700;color:var(--label)"></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px">
+<sc-for list="{{ catTiles }}" as="c" hint-placeholder-count="8"><button class="b card" style="padding:12px 0;text-align:center;font-size:14px;font-weight:600;border:3px solid {{c.bd}}" onClick="{{ c.go }}">{{c.name}}</button></sc-for>
+</div>
+<div class="card" style="overflow:visible;position:relative">
+<button class="b row" style="width:100%;justify-content:space-between;padding:14px 16px;font-size:16px;gap:12px;box-sizing:border-box" aria-haspopup="menu" aria-expanded="{{pmenu}}" onClick="{{ togglePMenu }}"><span>帶入</span><span class="t2" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{appliedLabel}} ⌄</span></button>
+<sc-if value="{{ pmenu }}" hint-placeholder-val="{{ false }}">
+<div class="glass" style="position:absolute;z-index:20;top:52px;right:12px;width:262px;border-radius:22px;padding:6px">
+<sc-if value="{{ presets }}" hint-placeholder-val="{{ true }}"><div class="t2" style="font-size:12px;font-weight:600;padding:8px 12px 2px">常用</div></sc-if>
+<sc-for list="{{ presetItems }}" as="p" hint-placeholder-count="3"><button class="b row" style="width:100%;height:44px;padding:0 12px;justify-content:space-between;font-size:16px;border-radius:14px;box-sizing:border-box;gap:10px" onClick="{{ p.go }}"><span>{{p.name}}</span><span class="t2 num" style="font-size:14px">{{p.amt}}</span></button></sc-for>
+<div class="t2" style="font-size:12px;font-weight:600;padding:8px 12px 2px">週期項目</div>
+<sc-for list="{{ recurItems }}" as="p" hint-placeholder-count="2"><button class="b row" style="width:100%;height:44px;padding:0 12px;justify-content:space-between;font-size:16px;border-radius:14px;box-sizing:border-box;gap:10px" onClick="{{ p.go }}"><span>{{p.name}}</span><span class="t2 num" style="font-size:14px">{{p.amt}}</span></button></sc-for>
+<div class="sep" style="margin:4px 12px"></div>
+<button class="b row" style="width:100%;height:44px;padding:0 12px;font-size:16px;border-radius:14px;box-sizing:border-box" onClick="{{ clearApplied }}">不套用(手動輸入)</button>
+</div>
+</sc-if>
+<div class="sep"></div>
+<div class="row" style="justify-content:space-between;padding:12px 16px;font-size:16px"><span>歸屬</span>
+<span class="row" style="padding:3px;border-radius:999px;background:var(--chip)"><sc-for list="{{ ownSeg }}" as="o" hint-placeholder-count="2"><button class="b cap" style="height:32px;padding:0 14px;font-size:14px;font-weight:600;background:{{o.bg}};box-shadow:{{o.sh}}" onClick="{{ o.go }}">{{o.label}}</button></sc-for></span></div>
+<div class="sep"></div>
+<div class="row" style="justify-content:space-between;padding:14px 16px;font-size:16px"><span>帳戶</span><span class="t2">我的現金 ›</span></div>
+<div class="sep"></div>
+<div class="row" style="justify-content:space-between;padding:14px 16px;font-size:16px"><span>日期</span><span class="t2">今天 ›</span></div>
+<div class="sep"></div>
+<div class="row" style="padding:12px 16px;gap:12px;font-size:16px"><span>備註</span><input value="{{note}}" onInput="{{ onNote }}" placeholder="選填" aria-label="備註" style="flex:1;min-width:0;border:0;background:none;font:inherit;text-align:right;color:var(--label)"></div>
+</div>
+<div class="card" style="margin-top:12px">
+<div class="row" style="justify-content:space-between;padding:12px 16px;font-size:16px"><span>存成常用項目</span>
+<button class="b" role="switch" aria-checked="{{savePreset}}" aria-label="存成常用項目" style="width:51px;height:31px;border-radius:999px;background:{{swBg}};position:relative;flex:none;transition:background .2s" onClick="{{ toggleSave }}"><span style="position:absolute;top:2px;left:{{swLeft}}px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:left .2s"></span></button></div>
+</div>
+</div>
+</div>
+
+<!-- sheet:篩選(中等高度) -->
+<div class="mv" style="position:absolute;left:0;right:0;bottom:0;top:380px;z-index:13;border-radius:38px 38px 0 0;background:var(--sheet);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);box-shadow:0 -10px 40px rgba(0,0,0,.18);overflow-y:auto;{{filterStyle}}">
+<div style="width:36px;height:5px;border-radius:3px;background:var(--sep);margin:7px auto 0"></div>
+<div class="row" style="justify-content:space-between;padding:12px 16px 8px">
+<button class="b glass circ" aria-label="關閉" onClick="{{ closeSheet }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<span style="font-weight:700;font-size:17px">篩選</span>
+<button class="b circ" aria-label="完成" style="background:var(--ci);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)" onClick="{{ closeSheet }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+</div>
+<div style="padding:4px 16px 40px">
+<div class="t2" style="font-size:12px;font-weight:600;padding:0 6px 6px">視角</div>
+<div class="row" style="padding:4px;border-radius:999px;background:var(--chip);margin-bottom:14px">
+<sc-for list="{{ scopeOpts }}" as="o" hint-placeholder-count="3"><button class="b cap" style="flex:1;height:36px;text-align:center;font-weight:600;font-size:14px;background:{{o.bg}};box-shadow:{{o.sh}}" onClick="{{ o.go }}">{{o.label}}</button></sc-for>
+</div>
+<div class="t2" style="font-size:12px;font-weight:600;padding:0 6px 6px">類型</div>
+<div class="card" style="margin-bottom:14px">
+<sc-for list="{{ typeRows }}" as="o" hint-placeholder-count="3">
+<button class="b row" style="width:100%;justify-content:space-between;padding:13px 16px;font-size:16px" onClick="{{ o.go }}"><span>{{o.label}}</span>
+<sc-if value="{{ o.on }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ciText)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></sc-if></button>
+<sc-if value="{{ o.sep }}" hint-placeholder-val="{{ true }}"><div class="sep"></div></sc-if>
+</sc-for>
+</div>
+<div class="card" style="margin-bottom:14px">
+<div class="row" style="justify-content:space-between;padding:13px 16px;font-size:16px"><span>起日</span><span class="t2">12月1日 ›</span></div><div class="sep"></div>
+<div class="row" style="justify-content:space-between;padding:13px 16px;font-size:16px"><span>迄日</span><span class="t2">12月25日 ›</span></div>
+</div>
+<button class="b glass cap" style="display:block;margin:0 auto;height:44px;padding:0 22px;font-weight:600;font-size:15px;color:var(--ciText)" onClick="{{ resetFilter }}">重設為本月</button>
+</div>
+</div>
+
+<!-- sheet:我的 -->
+<div class="mv" style="position:absolute;left:0;right:0;bottom:0;top:62px;z-index:13;border-radius:38px 38px 0 0;background:var(--sheet);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);box-shadow:0 -10px 40px rgba(0,0,0,.18);overflow-y:auto;{{meStyle}}">
+<div style="width:36px;height:5px;border-radius:3px;background:var(--sep);margin:7px auto 0"></div>
+<div class="row" style="justify-content:flex-end;padding:12px 16px 0"><button class="b glass circ" aria-label="關閉" onClick="{{ closeSheet }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div style="padding:0 16px 40px">
+<div style="text-align:center;margin-bottom:18px"><div style="width:72px;height:72px;border-radius:50%;background:var(--ciTint);color:var(--ciText);font-weight:800;font-size:30px;display:flex;align-items:center;justify-content:center;margin:0 auto 8px">小</div><div style="font-weight:700;font-size:20px">王小明</div><div class="t2" style="font-size:14px">xiaoming@example.com</div></div>
+<div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;padding:14px 16px;font-size:16px"><span>機器人記帳</span><span class="t2">›</span></div><div class="sep"></div><div class="row" style="justify-content:space-between;padding:14px 16px;font-size:16px"><span>常用記帳</span><span class="t2">{{presetCount}} ›</span></div></div>
+<div class="t2" style="font-size:12px;font-weight:600;padding:0 6px 6px">外觀</div>
+<div class="card" style="margin-bottom:14px">
+<sc-for list="{{ apprRows }}" as="o" hint-placeholder-count="3">
+<button class="b row" style="width:100%;justify-content:space-between;padding:13px 16px;font-size:16px" onClick="{{ o.go }}"><span>{{o.label}}</span>
+<sc-if value="{{ o.on }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ciText)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></sc-if></button>
+<sc-if value="{{ o.sep }}" hint-placeholder-val="{{ true }}"><div class="sep"></div></sc-if>
+</sc-for>
+</div>
+<div class="card" style="margin-bottom:14px"><div style="padding:14px 16px;font-size:16px">登出</div></div>
+<div class="t2" style="text-align:center;font-size:12px">版本 0.36.0</div>
+</div>
+</div>
+
+<!-- 動態島 -->
+<div style="position:absolute;top:11px;left:50%;margin-left:-60px;width:120px;height:34px;border-radius:20px;background:#000;z-index:20"></div>
+</div>
+</div>
+
+<!-- ===== 右側說明 ===== -->
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:14px">
+<div>
+<h1 style="margin:0;font-size:28px;line-height:1.2;font-weight:700;letter-spacing:.2px">液態玻璃重設計 · 導覽外殼四選一</h1>
+<p style="margin:8px 0 0;font-size:14px;line-height:1.6;color:#48484a">直接點左邊的手機操作。四版的內容層(卡片、列、圖表)完全一樣,只換導覽層與控制層,所以差異都是結構,不是顏色。內容層不用玻璃(DESIGN.md)。</p>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<sc-for list="{{ variants }}" as="v" hint-placeholder-count="4">
+<button class="b" style="padding:12px 14px;border-radius:16px;background:#fff;border:2.5px solid {{v.bd}};box-shadow:0 1px 2px rgba(0,0,0,.06)" onClick="{{ v.go }}" aria-pressed="{{v.on}}">
+<span style="display:flex;align-items:center;gap:8px"><b style="font-size:15px">{{v.name}}</b><sc-if value="{{ v.rec }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;font-weight:700;background:#AD1F32;color:#fff;border-radius:999px;padding:2px 8px">已選</span></sc-if></span>
+<span style="display:block;font-size:12.5px;color:#5a5a5e;margin-top:3px;line-height:1.45">{{v.short}}</span>
+</button>
+</sc-for>
+</div>
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+<div class="row" style="gap:6px;background:#fff;border-radius:999px;padding:4px;box-shadow:0 1px 2px rgba(0,0,0,.06)">
+<sc-for list="{{ themeSeg }}" as="o" hint-placeholder-count="2"><button class="b cap" style="height:34px;padding:0 14px;font-size:13.5px;font-weight:600;background:{{o.bgl}};color:{{o.fg}}" onClick="{{ o.go }}">{{o.label}}</button></sc-for>
+</div>
+<div class="row" style="gap:6px;background:#fff;border-radius:999px;padding:4px;box-shadow:0 1px 2px rgba(0,0,0,.06)">
+<sc-for list="{{ colorSeg }}" as="o" hint-placeholder-count="2"><button class="b cap" style="height:34px;padding:0 14px;font-size:13.5px;font-weight:600;background:{{o.bgl}};color:{{o.fg}}" onClick="{{ o.go }}">{{o.label}}</button></sc-for>
+</div>
+<div class="row" style="gap:6px;background:#fff;border-radius:999px;padding:4px;box-shadow:0 1px 2px rgba(0,0,0,.06)">
+<sc-for list="{{ presetSeg }}" as="o" hint-placeholder-count="2"><button class="b cap" style="height:34px;padding:0 14px;font-size:13.5px;font-weight:600;background:{{o.bgl}};color:{{o.fg}}" onClick="{{ o.go }}">{{o.label}}</button></sc-for>
+</div>
+</div>
+<div class="rp">
+<div style="font-size:12px;font-weight:700;color:#6c6c70;letter-spacing:.5px">{{info.kicker}}</div>
+<div style="font-size:17px;font-weight:700;margin:4px 0 8px">{{info.title}}</div>
+<div style="font-size:13.5px;line-height:1.6;color:#3a3a3c">{{info.concept}}</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:12px">
+<div><div style="font-size:12px;font-weight:700;color:#1E7B34;margin-bottom:4px">解決什麼</div><div style="font-size:13px;line-height:1.6;color:#3a3a3c;white-space:pre-line">{{info.pros}}</div></div>
+<div><div style="font-size:12px;font-weight:700;color:#B25000;margin-bottom:4px">要付出的代價</div><div style="font-size:13px;line-height:1.6;color:#3a3a3c;white-space:pre-line">{{info.cons}}</div></div>
+</div>
+</div>
+<div class="rp" style="display:flex;gap:12px;align-items:flex-start">
+<div style="flex:none;background:#FCECEE;color:#AD1F32;font-weight:700;font-size:12px;border-radius:10px;padding:6px 10px;white-space:nowrap">剛剛的導覽</div>
+<div style="font-size:13.5px;line-height:1.6;color:#3a3a3c"><b>{{navKind}}</b>　{{navWhy}}</div>
+</div>
+<div class="rp">
+<div style="font-size:12px;font-weight:700;color:#AD1F32;margin-bottom:6px">「常用記帳」改成 Apple 的做法</div>
+<div style="font-size:13px;line-height:1.65;color:#3a3a3c;white-space:pre-line">• app 內不再有自刻的晶片列或卡片(總覽拿掉了)
+• 記一筆表單裡一列「帶入」,點開 pull-down:常用與週期項目同一個選單,選了就填金額、分類、備註
+• 建立:表單底部「存成常用項目」開關;管理(排序、刪除):「我的」裡的列表,走系統編輯模式
+• 一鍵記帳交給系統:主畫面長按圖示的快速動作、小工具、控制中心(App Intents)。這是新能力,要另外開票</div>
+</div>
+<div style="font-size:12.5px;line-height:1.6;color:#5a5a5e">試試看:切「常用:3 筆」,點 ＋ 再點「帶入」;開關「存成常用項目」;在「我的」看常用記帳與切外觀。</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":940}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { variant: 'A', tab: 'ledger', sheet: null, push: null, menu: false, searching: false, q: '', scope: 'all', typeF: 'all', appr: 'system', neutral: true, presets: false, pmenu: false, applied: '', amt: '', note: '', savePreset: false, etype: 'expense', cat: 0, own: 'shared', nav: 'start', mo: 0 };
+  }
+  renderVals() {
+    const s = this.state, set = (o) => this.setState(o);
+    const V = s.variant, isA = V === 'A', isB = V === 'B', isC = V === 'C', isD = V === 'D';
+    const dark = s.appr === 'dark';
+    const light = '--bg:#F2F2F7;--surface:#FFFFFF;--label:#000;--sec:#6C6C70;--sep:rgba(60,60,67,.2);--chip:#EDEDF2;--glass:rgba(255,255,255,.58);--glassEdge:rgba(255,255,255,.8);--glassHi:rgba(255,255,255,.95);--ci:#E23C52;--ciText:#AD1F32;--ciTint:#FCECEE;--red:#D70015;--green:#1E7B34;--scrim:rgba(0,0,0,.3);--sheet:rgba(242,242,247,.9);--chipSel:rgba(120,120,128,.16);';
+    const drk = '--bg:#000;--surface:#1C1C1E;--label:#fff;--sec:#AEAEB2;--sep:rgba(84,84,88,.55);--chip:#2C2C2E;--glass:rgba(58,58,62,.55);--glassEdge:rgba(255,255,255,.18);--glassHi:rgba(255,255,255,.2);--ci:#E23C52;--ciText:#F88191;--ciTint:#3A1E24;--red:#FF6961;--green:#30D158;--scrim:rgba(0,0,0,.55);--sheet:rgba(28,28,30,.9);--chipSel:rgba(255,255,255,.14);';
+    const fmt = (n) => (n < 0 ? '−' : '+') + '$' + Math.abs(n).toLocaleString('en-US');
+    const tone = (n) => n > 0 ? 'var(--green)' : (s.neutral ? 'var(--label)' : 'var(--red)');
+    const scopeName = { all: '全部', shared: '家庭公帳', personal: '個人私帳' };
+    const tabDefs = [['overview', '總覽', 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10'], ['ledger', '記帳', 'M4 6h16M4 12h16M4 18h10'], ['accounts', '帳戶', 'M3 6h18v12H3zM3 10h18M6 15h4'], ['family', '家庭', 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M17 11a2.5 2.5 0 100-5M18 14c2.2.4 3.5 2.4 3.5 5'], ['stats', '統計', 'M5 20V11M12 20V5M19 20v-7']];
+    const titles = { overview: '總覽', ledger: '記帳', accounts: '帳戶', family: '家庭', stats: '統計' };
+    const goTab = (id) => () => set({ tab: id, push: null, menu: false, searching: false, nav: 'tab' });
+    const tabs = tabDefs.map(([id, label, d]) => ({ id, label, d, c: s.tab === id ? 'var(--ciText)' : 'var(--label)', bg: s.tab === id ? 'var(--chipSel)' : 'transparent', go: goTab(id) }));
+
+    // 資料
+    const all = [
+      { d: '12月25日 週四', who: '小', cat: '餐飲', note: '午餐', own: '家庭公帳', acct: '玉山活存', amt: -120, bal: 50120, k: 'shared' },
+      { d: '12月25日 週四', who: '小', cat: '交通', note: '捷運', own: '個人私帳', acct: '現金', amt: -35, bal: 2465, k: 'personal' },
+      { d: '12月25日 週四', who: '小', cat: '薪資', note: '十二月薪資', own: '個人私帳', acct: '台新活存', amt: 45000, bal: 61230, k: 'personal' },
+      { d: '12月24日 週三', who: '美', cat: '購物', note: '超市採買', own: '家庭公帳', acct: '玉山信用卡', amt: -860, bal: null, k: 'shared' },
+      { d: '12月24日 週三', who: '美', cat: '居家水電', note: '電費', own: '家庭公帳', acct: '玉山活存', amt: -1240, bal: 50240, k: 'shared' },
+    ];
+    const q = s.q.trim();
+    const rowsF = all.filter((r) => (s.scope === 'all' || r.k === s.scope) && (s.typeF === 'all' || (s.typeF === 'expense' ? r.amt < 0 : r.amt > 0)) && (!q || [r.cat, r.note, r.acct].some((x) => x.includes(q))));
+    const order = []; rowsF.forEach((r) => { if (!order.includes(r.d)) order.push(r.d); });
+    const days = order.map((d) => { const rs = rowsF.filter((r) => r.d === d); return { label: d, total: fmt(rs.reduce((a, r) => a + r.amt, 0)), rows: rs.map((r, i) => ({ who: r.who, cat: r.cat, note: r.note, own: r.own, acct: r.acct, amt: fmt(r.amt), color: tone(r.amt), hasBal: r.bal !== null, bal: '餘額 $' + (r.bal || 0).toLocaleString('en-US'), sep: i < rs.length - 1 })) }; });
+    const incSum = rowsF.filter((r) => r.amt > 0).reduce((a, r) => a + r.amt, 0), expSum = rowsF.filter((r) => r.amt < 0).reduce((a, r) => a + r.amt, 0);
+    const todayRows = all.filter((r) => r.d.startsWith('12月25日'));
+
+    // 版型旗標
+    const ledger = s.tab === 'ledger';
+    const showLarge = isA || isC || isD;
+    const seg = (items, cur, key, extra) => items.map(([k, label]) => ({ label, bg: cur === k ? 'var(--surface)' : 'transparent', sh: cur === k ? '0 1px 4px rgba(0,0,0,.18)' : 'none', go: () => set(Object.assign({ [key]: k, nav: 'sheet' }, extra || {})) }));
+    const scopeItems = [['all', '全部'], ['shared', '家庭公帳'], ['personal', '個人私帳']];
+    const scopeOpts = scopeItems.map(([k, label]) => ({ label, bg: s.scope === k ? 'var(--surface)' : 'transparent', sh: s.scope === k ? '0 1px 4px rgba(0,0,0,.18)' : 'none', go: () => set({ scope: k, nav: isC ? 'inline' : 'sheet' }) }));
+    const scopeMenu = scopeItems.map(([k, label]) => ({ label, on: s.scope === k, go: () => set({ scope: k, menu: false, nav: 'menu' }) }));
+    const typeItems = [['all', '全部'], ['expense', '支出'], ['income', '收入']];
+    const typeRows = typeItems.map(([k, label], i) => ({ label, on: s.typeF === k, sep: i < 2, go: () => set({ typeF: k }) }));
+    const apprItems = [['system', '跟隨系統'], ['light', '淺色'], ['dark', '深色']];
+    const apprRows = apprItems.map(([k, label], i) => ({ label, on: s.appr === k, sep: i < 2, go: () => set({ appr: k }) }));
+    const filterActive = s.scope !== 'all' || s.typeF !== 'all';
+    const open = (n) => () => set({ sheet: n, pmenu: false, menu: false, searching: false, nav: 'sheet' });
+    const sheetStyle = (on, from) => 'transform:' + (on ? 'translateY(0)' : from) + ';visibility:' + (on ? 'visible' : 'hidden') + ';transition:transform .4s cubic-bezier(.2,.8,.2,1),visibility 0s linear ' + (on ? '0s' : '.4s') + ';';
+    const pushPages = {
+      card: { title: 'iOS 測試信用卡', sections: [{ h: '卡費', rows: [['信用卡待繳總額', '−$5,000', 'neg'], ['已出帳待繳款', '−$5,000', 'neg'], ['未出帳款', '−$0', ''], ['家庭代墊公帳', '$0', '']] }, { h: '設定', rows: [['信用額度', '$100,000', ''], ['剩餘額度', '$95,000', ''], ['結帳日', '每月 15 日', ''], ['繳款日', '每月 5 日', '']] }] },
+      account: { title: '玉山活存', sections: [{ h: '帳戶', rows: [['餘額', '$50,120', ''], ['歸屬', '家庭公帳', '']] }, { h: '待扣卡費', rows: [['待扣彙總', '−$5,000', 'neg'], ['扣除後餘額', '$45,120', '']] }] },
+      budget: { title: '預算管理', sections: [{ h: '12月', rows: [['總預算', '$30,000', ''], ['已花', '−$14,255', 'neg'], ['剩餘', '$15,745', 'pos']] }] },
+    };
+    const pg = pushPages[s.push || 'card'];
+    const pushSections = pg.sections.map((sec) => ({ h: sec.h, rows: sec.rows.map(([k, v, c], i) => ({ k, v, c: c === 'neg' ? tone(-1) : (c === 'pos' ? 'var(--green)' : 'var(--label)'), sep: i < sec.rows.length - 1 })) }));
+    const openPush = (id) => () => set({ push: id, nav: 'push' });
+
+    // 四版說明
+    const vInfo = {
+      A: { kicker: 'A · 標準', title: '大標題＋頂端工具列', concept: '你選的版型。最接近 iOS 26 系統 app(備忘錄、提醒事項)。大標題回來,篩選與記一筆合成一顆玻璃群組,頭像獨立;搜尋欄回到內容層,在標題下面隨內容捲走。', pros: '• 恢復系統的柔和捲動邊緣,內容不再從按鈕後面硬穿過\n• 搜尋欄不再浮在清單上\n• 工具列最少改動,SwiftUI 標準元件', cons: '• 大標題佔約 60pt(ADR-0006 為了「資料優先」拿掉過標題)\n• 搜尋要往上捲才看得到' },
+      B: { kicker: 'B · 單手', title: '底部優先', concept: '頂端只剩視角與頭像。「記一筆」是 tab bar 上方常駐的動作列(tab bar accessory),搜尋收進 tab bar 右側的圓鈕,篩選變成一排玻璃膠囊。', pros: '• 拇指區放主要動作,記帳每天最常按的就是「記一筆」\n• 頂端雜訊最少\n• 篩選條件一眼看到(膠囊直接顯示)', cons: '• 底部疊兩層玻璃,內容少約 56pt\n• accessory 原意是「進行中的內容」(像播放器),拿來放新增是延伸用法\n• 篩選膠囊與 sheet 的關係要說明' },
+      C: { kicker: 'C · 內容優先', title: '沒有工具列的控制列', concept: '頂端不放工具列,只有浮動的頭像。月份、視角、搜尋、篩選是內容的第一塊,隨清單捲動。記一筆是 tab bar 右邊的 CI 圓鈕。', pros: '• 頂端沒有東西浮在內容上\n• 視角直接攤開成分段,不必開選單\n• 「＋」永遠在拇指邊', cons: '• 捲下去後要回到頂才能換月份、視角\n• 頭像仍浮在內容上,需要邊緣漸層\n• 與其他 tab 的結構不一致' },
+      D: { kicker: 'D · 備選', title: 'A 的工具列 ＋ B 的底部搜尋', concept: '頂端用 A(大標題、玻璃群組、柔和邊緣),搜尋收進 tab bar 右側的圓鈕(iOS 26 的搜尋 tab 位置,Messages、備忘錄同款),「＋」留在工具列。同時套用右邊的色彩統一。', pros: '• 兩個「怪」的地方都處理掉:工具列有邊緣、搜尋不再浮在內容上\n• 都是系統標準元件,不是自刻玻璃\n• 搜尋在拇指區', cons: '• 6 個點(5 tab＋搜尋圓鈕)在小機型較擠,需測 iPhone SE 與 AX5\n• 大標題佔高度,可在捲動後縮成 inline' },
+    };
+    const vList = [['A', '大標題＋工具列', true], ['B', '底部優先', false], ['C', '內容優先', false], ['D', 'A＋底部搜尋', false]];
+    const variants = vList.map(([k, short, rec]) => ({ name: k + ' · ' + vInfo[k].title.split('＋')[0].split('(')[0], short, rec, on: V === k, bd: V === k ? 'var(--ciTint0)' : 'transparent', go: () => set({ variant: k, menu: false, searching: false, sheet: null, nav: 'variant' }) }));
+    variants.forEach((v, i) => { v.bd = V === vList[i][0] ? '#E23C52' : 'transparent'; v.short = vInfo[vList[i][0]].kicker.split('· ')[1] + ':' + vList[i][1]; });
+    const navTxt = {
+      start: ['還沒操作', '點手機裡的按鈕開始。'], tab: ['切換 tab', '平行的主要區域用 tab bar,切換不留歷史、不動畫位移。'], variant: ['切換版型', '換導覽外殼,內容不變。'],
+      sheet: ['由下往上的 sheet', '自成一件事的任務(記一筆、篩選、我的):左上 ✕ 玻璃、右上 ✓ CI 填色,完成或取消後回到原處。可由下往下拉關。'],
+      push: ['往右滑入的 push', '同一個物件往下鑽(信用卡、帳戶、預算):左上玻璃返回鈕,tab bar 留著,可由左緣滑回。'],
+      menu: ['pull-down 選單', '3 個以內的單純選擇(視角)用選單,選了就收,不開新頁。'], inline: ['就地切換', '控制列上的分段就地改變,不開任何新層。'],
+    };
+    const nt = navTxt[s.nav] || navTxt.start;
+    const mo = s.mo;
+    const hasAccessory = isB, circSearch = (isB || isD) && !s.searching, circPlus = isC;
+
+    return {
+      theme: dark ? drk : light,
+      variants, info: vInfo[V], navKind: nt[0], navWhy: nt[1],
+      themeSeg: [['light', '淺色'], ['dark', '深色']].map(([k, label]) => ({ label, bgl: (k === 'dark') === dark ? '#1c1c1e' : 'transparent', fg: (k === 'dark') === dark ? '#fff' : '#1c1c1e', go: () => set({ appr: k }) })),
+      presetSeg: [[false, '常用:0 筆'], [true, '常用:3 筆']].map(([k, label]) => ({ label, bgl: s.presets === k ? '#AD1F32' : 'transparent', fg: s.presets === k ? '#fff' : '#1c1c1e', go: () => set({ presets: k }) })),
+      colorSeg: [[true, '色彩:建議(支出中性)'], [false, '色彩:現況(紅綠)']].map(([k, label]) => ({ label, bgl: s.neutral === k ? '#AD1F32' : 'transparent', fg: s.neutral === k ? '#fff' : '#1c1c1e', go: () => set({ neutral: k }) })),
+      presets: s.presets, presetCount: s.presets ? '3 筆' : '0 筆', pmenu: s.pmenu, appliedLabel: s.applied || '不套用',
+      presetItems: (s.presets ? [['午餐', 120, 0, '午餐'], ['捷運', 35, 1, '捷運'], ['咖啡', 85, 0, '咖啡']] : []).map(([name, n, cat, nt]) => ({ name, amt: '$' + n, go: () => set({ amt: String(n), cat, note: nt, applied: name + ' $' + n, pmenu: false, nav: 'menu' }) })),
+      recurItems: [['房租', 18000, 3], ['網路費', 599, 3]].map(([name, n, cat]) => ({ name, amt: '$' + n.toLocaleString('en-US'), go: () => set({ amt: String(n), cat, note: name, applied: name + ' $' + n.toLocaleString('en-US'), pmenu: false, nav: 'menu' }) })),
+      togglePMenu: () => set({ pmenu: !s.pmenu, nav: 'menu' }), clearApplied: () => set({ amt: '', note: '', applied: '', pmenu: false }),
+      onAmt: (e) => set({ amt: e.target.value }), onNote: (e) => set({ note: e.target.value }), amt: s.amt, note: s.note,
+      savePreset: s.savePreset, swBg: s.savePreset ? 'var(--ci)' : 'var(--chip)', swLeft: s.savePreset ? 22 : 2, toggleSave: () => set({ savePreset: !s.savePreset }),
+      showLarge, tabTitle: titles[s.tab],
+      padTop: isB ? (ledger ? 168 : 116) : 112, fadeH: isB && ledger ? 164 : 122,
+      tabLedger: ledger, tabOverview: s.tab === 'overview', tabAccounts: s.tab === 'accounts', tabFamily: s.tab === 'family', tabStats: s.tab === 'stats',
+      ledgerSearchField: isA, ledgerMonthPill: isA || isC || isD, isB, isC,
+      topStd: isA || isD, hasCaps: s.tab !== 'family',
+      filterLabel: ledger ? '篩選' : '視角', filterColor: filterActive ? 'var(--ciText)' : 'var(--label)',
+      onFilter: ledger ? open('filter') : () => set({ menu: !s.menu, nav: 'menu' }),
+      menuOpen: s.menu, menuPos: (isB ? 'left:16px;' : 'right:68px;'), scopeMenu, scopeLabel: scopeName[s.scope],
+      scopeOpts, typeRows, apprRows, typeLabel: typeItems.find((x) => x[0] === s.typeF)[1], typeColor: s.typeF !== 'all' ? 'var(--ciText)' : 'var(--label)',
+      monthLabel: '2026年' + (12 - mo) + '月', nextOpacity: mo === 0 ? 0.35 : 1,
+      prevMonth: () => set({ mo: Math.min(mo + 1, 6), nav: 'inline' }), nextMonth: () => set({ mo: Math.max(mo - 1, 0), nav: 'inline' }),
+      q: s.q, onQ: (e) => set({ q: e.target.value }),
+      net: fmt(incSum + expSum), inc: fmt(incSum), exp: fmt(expSum), incColor: 'var(--green)', expColor: tone(-1),
+      days, noRows: days.length === 0, todayTotal: fmt(todayRows.reduce((a, r) => a + r.amt, 0)),
+      features: [['週期收支', '本月待預留 $3,200', 'budget'], ['儲蓄目標', '2 個進行中', 'budget'], ['現金流預測', '30 天不透支', 'budget'], ['預算管理', '剩餘 $15,745', 'budget']].map(([name, sub, id]) => ({ name, sub, go: openPush(id) })),
+      openCard: openPush('card'),
+      acctGroups: [
+        { h: '現金', rows: [{ name: '現金', sub: '個人私帳', val: '$2,465', color: 'var(--label)', sep: false, go: openPush('account') }] },
+        { h: '活存帳戶', rows: [{ name: '玉山活存', sub: '家庭公帳', val: '$50,120', color: 'var(--label)', sep: true, go: openPush('account') }, { name: '台新活存', sub: '個人私帳', val: '$61,230', color: 'var(--label)', sep: false, go: openPush('account') }] },
+        { h: '信用卡', rows: [{ name: 'iOS 測試信用卡', sub: '已出帳待繳 · 每月 5 日繳', val: '−$5,000', color: tone(-1), sep: false, go: openPush('card') }] },
+      ],
+      members: [{ who: '小', name: '王小明', role: '管理員', paid: '本月 −$9,400', sep: true }, { who: '美', name: '陳小美', role: '成員', paid: '本月 −$4,855', sep: true }, { who: '華', name: '王大華', role: '成員', paid: '本月 −$0', sep: false }],
+      cats: [{ name: '餐飲', pct: '38%', color: '#FF9500' }, { name: '居家水電', pct: '24%', color: '#30B0C7' }, { name: '購物', pct: '18%', color: '#FF2D55' }, { name: '交通', pct: '12%', color: '#0A84FF' }, { name: '其餘分類', pct: '8%', color: '#8E8E93' }],
+      donut: 'conic-gradient(#FF9500 0 38%,#30B0C7 38% 62%,#FF2D55 62% 80%,#0A84FF 80% 92%,#8E8E93 92% 100%)',
+      bars: [30, 55, 20, 70, 40, 15, 62, 35, 80, 25, 48, 58].map((h) => ({ h })),
+      pushStyle: sheetStyle(!!s.push, 'translateX(100%)').replace('visibility:hidden', 'visibility:hidden'),
+      pushSections, pushTitle: pg.title, back: () => set({ push: null }),
+      hasAccessory, barNormal: !s.searching, searching: s.searching, tabs, circSearch, circPlus,
+      startSearch: () => set({ tab: 'ledger', searching: true, push: null, nav: 'inline' }), endSearch: () => set({ searching: false, q: '' }),
+      toggleMenu: () => set({ menu: !s.menu, nav: 'menu' }), closeMenu: () => set({ menu: false }),
+      openAdd: open('add'), openMe: open('me'), openFilter: open('filter'), closeSheet: () => set({ sheet: null, pmenu: false }),
+      resetFilter: () => set({ scope: 'all', typeF: 'all', mo: 0 }),
+      scrimStyle: 'opacity:' + (s.sheet ? 1 : 0) + ';pointer-events:' + (s.sheet ? 'auto' : 'none') + ';transition:opacity .3s;',
+      addStyle: sheetStyle(s.sheet === 'add', 'translateY(104%)'), filterStyle: sheetStyle(s.sheet === 'filter', 'translateY(104%)'), meStyle: sheetStyle(s.sheet === 'me', 'translateY(104%)'),
+      typeSeg: seg([['expense', '支出'], ['income', '收入']], s.etype, 'etype'),
+      ownSeg: seg([['shared', '家庭公帳'], ['personal', '個人私帳']], s.own, 'own'),
+      catTiles: ['餐飲', '交通', '購物', '居家', '娛樂', '醫療', '教育', '其他'].map((name, i) => ({ name, bd: s.cat === i ? 'var(--ci)' : 'transparent', go: () => set({ cat: i }) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

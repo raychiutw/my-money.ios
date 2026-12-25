@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>色彩一致化建議</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.sw{width:44px;height:44px;border-radius:12px;flex:none;border:1px solid rgba(0,0,0,.12)}
+.k{font-size:14px;font-weight:700}
+.s{font-size:12.5px;color:#5a5a5e;line-height:1.5}
+.box{background:#fff;border-radius:20px;padding:18px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.r{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #ececf0}
+</style>
+</helmet>
+<div style="width:1240px;height:1000px;box-sizing:border-box;padding:36px 40px;background:#F2F2F7;font-family:-apple-system,'SF Pro Text','PingFang TC','Noto Sans TC',system-ui,sans-serif;color:#1c1c1e;display:flex;flex-direction:column;gap:18px">
+<div>
+<h1 style="margin:0;font-size:30px;font-weight:700">App 色一致化</h1>
+<p style="margin:8px 0 0;font-size:15px;line-height:1.6;color:#48484a;max-width:980px">現況用了「單色黑白、CI 填色、CI 文字色、品牌粉紅、系統紅、淡粉頭像」六種,而且<b>支出的紅和品牌紅色相只差幾度</b>。畫面上分不出「這是選取」還是「這是負數」。建議收斂成三組,各管一件事。</p>
+</div>
+
+<div style="display:grid;grid-template-columns:1.05fr 1fr;gap:18px">
+<div class="box">
+<div style="font-size:16px;font-weight:700;margin-bottom:6px">建議的色彩 token(淺色 / 深色)</div>
+<div class="r"><div class="sw" style="background:#E23C52"></div><div style="flex:1"><div class="k">ci 品牌填色 #E23C52(深淺同)</div><div class="s">主要按鈕、✓、toggle 打開、進度。白字 4.2:1(只用於粗體大字與圖示)。</div></div></div>
+<div class="r"><div style="display:flex;flex:none"><div class="sw" style="background:#AD1F32"></div><div class="sw" style="background:#F88191;margin-left:-8px"></div></div><div style="flex:1"><div class="k">ciText #AD1F32 / #F88191</div><div class="s">目前所在的 tab、啟用中的篩選、選取的勾勾、連結。白底 6.96:1、深色 6.92:1。</div></div></div>
+<div class="r"><div style="display:flex;flex:none"><div class="sw" style="background:#FCECEE"></div><div class="sw" style="background:#3A1E24;margin-left:-8px"></div></div><div style="flex:1"><div class="k">ciTint #FCECEE / #3A1E24</div><div class="s">選取淡底、頭像底(取代 #FF9C9C,與 CI 同源)。ciText 在其上 6.09:1 / 6.14:1。</div></div></div>
+<div class="r"><div style="display:flex;flex:none"><div class="sw" style="background:#1E7B34"></div><div class="sw" style="background:#30D158;margin-left:-8px"></div></div><div style="flex:1"><div class="k">收入、達成 #1E7B34 / #30D158</div><div class="s">只給「+ 金額」與達成。深色 8.42:1。(現行 #248A3D 淺色只有 4.40:1,略低於 4.5。)</div></div></div>
+<div class="r"><div style="display:flex;flex:none"><div class="sw" style="background:#D70015"></div><div class="sw" style="background:#FF6961;margin-left:-8px"></div></div><div style="flex:1"><div class="k">危險 #D70015 / #FF6961</div><div class="s">只給透支、超支、錯誤、刪除。白底 5.38:1(系統紅 #FF3B30 只有 3.55:1)。</div></div></div>
+<div class="r"><div class="sw" style="background:#B25000"></div><div style="flex:1"><div class="k">警告 #B25000</div><div class="s">接近上限。白底 5.20:1。</div></div></div>
+<div class="r" style="border-bottom:0"><div style="display:flex;flex:none"><div class="sw" style="background:#6C6C70"></div><div class="sw" style="background:#AEAEB2;margin-left:-8px"></div></div><div style="flex:1"><div class="k">次要文字 #6C6C70 / #AEAEB2</div><div class="s">白底 5.23:1、深色 7.69:1。玻璃本身不染色。</div></div></div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:18px">
+<div class="box">
+<div style="font-size:16px;font-weight:700;margin-bottom:10px">改前 → 改後</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+<div>
+<div class="s" style="font-weight:700;margin-bottom:6px">現況</div>
+<div style="background:#F2F2F7;border-radius:16px;padding:12px">
+<div style="background:#fff;border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;font-size:15px"><span style="display:flex;align-items:center;gap:8px"><span style="width:26px;height:26px;border-radius:50%;background:#FF9C9C;color:#1F0507;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center">小</span>午餐</span><b style="color:#FF3B30">−$120</b></div>
+<div style="background:#fff;border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;margin-top:8px;font-size:15px"><span>信用卡待繳</span><b style="color:#FF3B30">−$5,000</b></div>
+<div style="display:flex;justify-content:space-around;margin-top:10px;font-size:11px;font-weight:600"><span style="color:#AD1F32">● 總覽</span><span>記帳</span><span>帳戶</span></div>
+<div class="s" style="margin-top:8px">選取(粉紅)與負數(紅)是同一個色系。</div>
+</div></div>
+<div>
+<div class="s" style="font-weight:700;margin-bottom:6px;color:#AD1F32">建議</div>
+<div style="background:#F2F2F7;border-radius:16px;padding:12px">
+<div style="background:#fff;border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;font-size:15px"><span style="display:flex;align-items:center;gap:8px"><span style="width:26px;height:26px;border-radius:50%;background:#FCECEE;color:#AD1F32;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center">小</span>午餐</span><b>−$120</b></div>
+<div style="background:#fff;border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;margin-top:8px;font-size:15px"><span>信用卡待繳</span><b>−$5,000</b></div>
+<div style="display:flex;justify-content:space-around;margin-top:10px;font-size:11px;font-weight:600"><span style="color:#AD1F32">● 總覽</span><span>記帳</span><span>帳戶</span></div>
+<div class="s" style="margin-top:8px">只有「選取」是品牌色;紅留給透支與錯誤。</div>
+</div></div>
+</div>
+</div>
+<div class="box" style="border:2px solid #AD1F32">
+<div style="font-size:15px;font-weight:700;color:#AD1F32;margin-bottom:6px">需要你決定的一點</div>
+<div style="font-size:13.5px;line-height:1.65;color:#2c2c2e">「支出用文字主色加 − 號、不上紅」會改掉 #202 的決定(流量紅綠)。好處:品牌色與負數不再撞色、色覺障礙時不靠顏色也讀得懂;代價:掃一眼不如紅綠直覺。在左邊 prototype 右側可以切「色彩:建議 / 現況」比較。</div>
+</div>
+</div>
+</div>
+
+<div class="box">
+<div style="font-size:16px;font-weight:700;margin-bottom:8px">五條規則</div>
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;font-size:13px;line-height:1.6;color:#2c2c2e">
+<div><b>① 一個畫面一個填色</b><br>CI 填色只給那個畫面唯一的主要動作(✓、登入、記一筆圓鈕)。</div>
+<div><b>② 品牌色 = 可互動且啟用中</b><br>tab、篩選、勾勾、toggle、進度。金額與狀態文字不用。</div>
+<div><b>③ 紅 = 壞事</b><br>透支、超支、錯誤、刪除。一般支出不上紅。</div>
+<div><b>④ 綠 = 進來與達成</b><br>收入、+ 號、目標達成;存量為正不上綠。</div>
+<div><b>⑤ 玻璃不染色</b><br>導覽與控制用中性玻璃;只有 prominent 按鈕染 CI。圖表色只留在圖表,旁邊一定有名稱。</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

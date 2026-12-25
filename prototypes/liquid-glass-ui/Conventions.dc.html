@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>頁面慣用:sheet、push、選單</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.th{font-size:12px;font-weight:700;color:#6c6c70;padding:10px 12px;text-align:left;border-bottom:1px solid #d1d1d6}
+.td{font-size:13.5px;line-height:1.5;padding:10px 12px;border-bottom:1px solid #ececf0;vertical-align:top;color:#2c2c2e}
+.pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;white-space:nowrap}
+</style>
+</helmet>
+<div style="width:1240px;height:1000px;box-sizing:border-box;padding:36px 40px;background:#F2F2F7;font-family:-apple-system,'SF Pro Text','PingFang TC','Noto Sans TC',system-ui,sans-serif;color:#1c1c1e;display:flex;flex-direction:column;gap:20px">
+<div>
+<h1 style="margin:0;font-size:30px;font-weight:700">頁面慣用:由下往上,還是點下去開頁?</h1>
+<p style="margin:8px 0 0;font-size:15px;line-height:1.6;color:#48484a;max-width:900px">依 HIG:sheet 是「離開目前流程去做一件事」,push 是「在同一個東西裡往下鑽」。問三個問題就能分:</p>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px">
+<div style="background:#fff;border-radius:20px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.06)">
+<div style="height:92px;border-radius:12px;background:#EDEDF2;position:relative;overflow:hidden"><div style="position:absolute;left:12px;right:12px;bottom:0;height:62px;border-radius:14px 14px 0 0;background:#fff;box-shadow:0 -4px 14px rgba(0,0,0,.14)"><div style="width:26px;height:4px;border-radius:2px;background:#c7c7cc;margin:6px auto"></div></div><div style="position:absolute;top:8px;right:12px;font-size:20px;color:#AD1F32;font-weight:700" aria-hidden="true">↑</div></div>
+<div style="font-weight:700;font-size:16px;margin-top:10px">由下往上 sheet</div>
+<div style="font-size:13px;line-height:1.55;color:#48484a;margin-top:4px">自成一件事,有自己的 ✕/✓,做完或取消就回原處。<br>記一筆、編輯、篩選、轉帳、還款、我的。</div>
+</div>
+<div style="background:#fff;border-radius:20px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.06)">
+<div style="height:92px;border-radius:12px;background:#EDEDF2;position:relative;overflow:hidden"><div style="position:absolute;left:46px;right:0;top:0;bottom:0;background:#fff;box-shadow:-4px 0 14px rgba(0,0,0,.14)"></div><div style="position:absolute;top:34px;left:12px;font-size:20px;color:#AD1F32;font-weight:700" aria-hidden="true">→</div></div>
+<div style="font-weight:700;font-size:16px;margin-top:10px">往右滑入 push</div>
+<div style="font-size:13px;line-height:1.55;color:#48484a;margin-top:4px">同一個東西往下鑽,可以一路返回。<br>信用卡、帳戶、成員詳細,總覽功能格。</div>
+</div>
+<div style="background:#fff;border-radius:20px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.06)">
+<div style="height:92px;border-radius:12px;background:#EDEDF2;position:relative;overflow:hidden"><div style="position:absolute;left:46px;top:12px;width:100px;height:68px;border-radius:16px;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.18)"></div></div>
+<div style="font-weight:700;font-size:16px;margin-top:10px">選單 / 內嵌選擇</div>
+<div style="font-size:13px;line-height:1.55;color:#48484a;margin-top:4px">選 1 個、選項 ≤5、不需要解釋:選了就收,不開新頁。<br>視角、類型、歸屬、外觀。</div>
+</div>
+<div style="background:#fff;border-radius:20px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.06)">
+<div style="height:92px;border-radius:12px;background:#EDEDF2;position:relative;overflow:hidden"><div style="position:absolute;left:34px;top:16px;width:114px;height:60px;border-radius:18px;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.18)"></div></div>
+<div style="font-weight:700;font-size:16px;margin-top:10px">警示 / 確認</div>
+<div style="font-size:13px;line-height:1.55;color:#48484a;margin-top:4px">破壞性動作與短訊息:刪除、校準、登出到期。<br>不放表單。</div>
+</div>
+<div style="background:#fff;border-radius:20px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.06)">
+<div style="height:92px;border-radius:12px;background:#fff;border:2px solid #d1d1d6;position:relative"></div>
+<div style="font-weight:700;font-size:16px;margin-top:10px">全螢幕</div>
+<div style="font-size:13px;line-height:1.55;color:#48484a;margin-top:4px">整個 app 的狀態:登入入口、App 鎖。其他頁不用。</div>
+</div>
+</div>
+
+<div style="background:#fff;border-radius:20px;padding:6px 10px 10px;box-shadow:0 1px 2px rgba(0,0,0,.06)">
+<table style="width:100%;border-collapse:collapse;table-layout:fixed">
+<thead><tr><th class="th" style="width:200px">頁面 / 動作</th><th class="th" style="width:210px">現況</th><th class="th" style="width:150px">建議</th><th class="th">為什麼</th></tr></thead>
+<tbody>
+<tr><td class="td"><b>記一筆、編輯收支、週期收支、轉帳、還款、新增帳戶</b></td><td class="td">sheet(large)</td><td class="td"><span class="pill" style="background:#E7F3EA;color:#1E7B34">維持</span></td><td class="td">自成一件事、有 ✕/✓。表單最重要的欄位(金額)放最上面,不要讓它掉到畫面外。</td></tr>
+<tr><td class="td"><b>記帳頁篩選</b></td><td class="td">sheet(medium + large)</td><td class="td"><span class="pill" style="background:#E7F3EA;color:#1E7B34">維持</span></td><td class="td">有日期選擇,選單放不下;草稿按 ✓ 才套用,✕ 或下拉不變。</td></tr>
+<tr><td class="td"><b>篩選裡的「分類」</b></td><td class="td">sheet 內 push</td><td class="td"><span class="pill" style="background:#E7F3EA;color:#1E7B34">維持</span></td><td class="td">一律「sheet 裡 push」,不要在 sheet 上再疊第二層 sheet。</td></tr>
+<tr><td class="td"><b>年月選擇</b></td><td class="td">sheet(兩個滾輪)</td><td class="td"><span class="pill" style="background:#FFF1E0;color:#B25000">改小</span></td><td class="td">只選一個值,用固定短高度的 sheet(約 300pt)或膠囊下方的 popover,不必整頁。</td></tr>
+<tr><td class="td"><b>我的</b>(頭像)</td><td class="td">sheet,自帶導覽堆疊</td><td class="td"><span class="pill" style="background:#E7F3EA;color:#1E7B34">維持</span></td><td class="td">每個 tab 都能開、關掉回原處,是設定而不是一個地方。</td></tr>
+<tr><td class="td"><b>信用卡、帳戶、成員詳細</b></td><td class="td">push</td><td class="td"><span class="pill" style="background:#E7F3EA;color:#1E7B34">維持</span></td><td class="td">同一個物件往下鑽;tab bar 留著,可從左緣滑回。</td></tr>
+<tr><td class="td"><b>總覽功能格</b>(週期、目標、預測、預算)</td><td class="td">push</td><td class="td"><span class="pill" style="background:#E7F3EA;color:#1E7B34">維持</span></td><td class="td">是「頁面」不是「任務」,有自己的內容可以逛。</td></tr>
+<tr><td class="td"><b>常用記帳</b>(你圈的)</td><td class="td">卡片 + 玻璃鈕,0 筆也占整張卡</td><td class="td"><span class="pill" style="background:#FCECEE;color:#AD1F32">改</span></td><td class="td">app 內不自刻晶片列。表單裡一列「帶入」(右側 pull-down,常用與週期項目同一個選單);建立用表單底部「存成常用項目」開關;管理放「我的」的列表(系統編輯模式:排序、刪除)。一鍵記帳交給系統:主畫面長按圖示的快速動作、小工具、控制中心(App Intents),另開票。</td></tr>
+<tr><td class="td"><b>帶入週期項目</b>(你圈的)</td><td class="td">獨占一張卡,標題疊選單</td><td class="td"><span class="pill" style="background:#FCECEE;color:#AD1F32">併入</span></td><td class="td">跟常用合成同一列「帶入」,pull-down 分兩段(常用、週期項目)。項目很多時改 push 清單頁。</td></tr>
+<tr><td class="td"><b>搜尋</b></td><td class="td">浮動玻璃欄蓋在清單上</td><td class="td"><span class="pill" style="background:#FCECEE;color:#AD1F32">改</span></td><td class="td">收進 tab bar 右側圓鈕,點了就地展開成輸入欄(Messages、備忘錄同款);不再有玻璃浮在內容上。</td></tr>
+<tr><td class="td"><b>頂端工具列</b></td><td class="td">浮動膠囊,捲動時內容穿過</td><td class="td"><span class="pill" style="background:#FCECEE;color:#AD1F32">改</span></td><td class="td">加回大標題與柔和捲動邊緣;篩選與記一筆是同一顆玻璃群組,頭像獨立。</td></tr>
+<tr><td class="td"><b>刪除、校準、登出</b></td><td class="td">alert / 確認</td><td class="td"><span class="pill" style="background:#E7F3EA;color:#1E7B34">維持</span></td><td class="td">破壞性放最後、用紅色。</td></tr>
+<tr><td class="td"><b>登入入口、App 鎖</b></td><td class="td">全螢幕</td><td class="td"><span class="pill" style="background:#E7F3EA;color:#1E7B34">維持</span></td><td class="td">整個 app 的狀態。</td></tr>
+</tbody></table>
+</div>
+<div style="font-size:13.5px;line-height:1.65;color:#48484a">sheet 的規則三條:① 左上玻璃 ✕、右上 CI 填色 ✓(現況已一致);② 一個 sheet 內最多 push,不疊第二個 sheet;③ 有未存內容時,往下拉不直接關(先確認)。</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
