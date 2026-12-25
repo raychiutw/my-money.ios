@@ -35,7 +35,7 @@ extension TransactionCategory {
 }
 
 extension MyMoneyDomain.Transaction {
-    /// 金額的呈現(#208):收入綠色 `+$45,000`、支出紅色 `−$120`。
+    /// 金額的呈現(#208、#409):收入綠色 `+$45,000`、支出主要文字色加 −`−$120`。
     var amountPresentation: AmountPresentation {
         type == .income ? .inflow(amount) : .outflow(amount)
     }

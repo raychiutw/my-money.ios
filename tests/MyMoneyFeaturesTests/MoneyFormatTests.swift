@@ -68,8 +68,8 @@ struct AmountSignTests {
         #expect(Money(amount).signedFormatted() == expected)
     }
 
-    @Test("顏色角色:負數紅、正數綠、零一般", arguments: [
-        (Decimal(-1), AmountTone.negative), (Decimal(1), .positive), (Decimal(0), .neutral),
+    @Test("顏色角色(淨額是流量的結果):正數綠,負數與零一般色、不上紅", arguments: [
+        (Decimal(-1), AmountTone.neutral), (Decimal(1), .positive), (Decimal(0), .neutral),
     ])
     func tone(amount: Decimal, expected: AmountTone) {
         #expect(Money(amount).tone == expected)
@@ -77,7 +77,7 @@ struct AmountSignTests {
 
     @Test("流量的方向決定顏色角色;金額是零時一般色")
     func flowTone() {
-        #expect(Money(120).tone(of: .outflow) == .negative)
+        #expect(Money(120).tone(of: .outflow) == .neutral, "支出不上紅(#409):文字主色加 −")
         #expect(Money(120).tone(of: .inflow) == .positive)
         #expect(Money.zero.tone(of: .outflow) == .neutral)
     }
@@ -96,10 +96,10 @@ struct AmountPresentationTests {
         #expect(AmountPresentation.stock(.zero).tone == .neutral)
     }
 
-    @Test("流量與負債:錢出去紅色負數、錢進來綠色正數,零不帶號一般色")
+    @Test("流量與負債:錢出去一般色加 −、錢進來綠色加 +,零不帶號一般色")
     func flows() {
         #expect(AmountPresentation.outflow(Money(9178)).text == "−$9,178")
-        #expect(AmountPresentation.outflow(Money(9178)).tone == .negative)
+        #expect(AmountPresentation.outflow(Money(9178)).tone == .neutral)
         #expect(AmountPresentation.inflow(Money(45000)).text == "+$45,000")
         #expect(AmountPresentation.inflow(Money(45000)).tone == .positive)
         #expect(AmountPresentation.outflow(.zero).text == "$0")
@@ -107,12 +107,20 @@ struct AmountPresentationTests {
         #expect(AmountPresentation.outflow(Money(9178)).spokenText == "9,178 元", "念法不念符號(後端的值是正數)")
     }
 
-    @Test("淨額:依自己的正負帶 +/−、綠或紅")
+    @Test("淨額:依自己的正負帶 +/−;正數綠,負數一般色(不上紅)")
     func net() {
         #expect(AmountPresentation.net(Money(4206)).text == "+$4,206")
         #expect(AmountPresentation.net(Money(4206)).tone == .positive)
         #expect(AmountPresentation.net(Money(-4206)).text == "−$4,206")
-        #expect(AmountPresentation.net(Money(-4206)).tone == .negative)
+        #expect(AmountPresentation.net(Money(-4206)).tone == .neutral)
+    }
+
+    @Test("超支與不足:只有這類壞事才用紅色,文字仍是帶 − 的流量")
+    func overspend() {
+        #expect(AmountPresentation.overspend(Money(1200)).text == "−$1,200")
+        #expect(AmountPresentation.overspend(Money(1200)).tone == .negative)
+        #expect(AmountPresentation.overspend(.zero).tone == .neutral)
+        #expect(AmountPresentation.overspend(Money(1200)).spokenText == "1,200 元")
     }
 
     @Test("plain:原樣、一般色(骨架佔位、不需要警示的數字),負數也不變色")

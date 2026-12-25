@@ -88,7 +88,7 @@ struct BudgetsScreen: View {
         case .remaining(let amount):
             BigNumber(title: "本月剩餘可花", amount: .plain(amount))
         case .over(let amount):
-            BigNumber(title: "本月已超支", amount: .outflow(amount))
+            BigNumber(title: "本月已超支", amount: .overspend(amount))
         }
     }
 

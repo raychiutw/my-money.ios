@@ -6,13 +6,23 @@ public struct QuickPresetsManagerView: View {
     @Bindable var model: QuickPresetsManagerModel
     @Environment(\.dismiss) private var dismiss
     @State private var editorModel: QuickPresetEditorModel?
+    /// 內嵌在別的 NavigationStack 裡 push 進來(「我的」→ 常用記帳選項,#414):不自己包導覽堆疊、不放 ✕(有返回鈕)。
+    private let isPushed: Bool
 
-    public init(model: QuickPresetsManagerModel) {
+    public init(model: QuickPresetsManagerModel, isPushed: Bool = false) {
         self.model = model
+        self.isPushed = isPushed
     }
 
     public var body: some View {
-        NavigationStack {
+        if isPushed {
+            content
+        } else {
+            NavigationStack { content }
+        }
+    }
+
+    private var content: some View {
             List {
                 if model.presets.isEmpty {
                     Section {
@@ -64,7 +74,7 @@ public struct QuickPresetsManagerView: View {
             .navigationTitle("管理常用記帳選項")
             .inlineNavigationTitle()
             .toolbar {
-                SheetCloseButton { dismiss() }
+                if !isPushed { SheetCloseButton { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         editorModel = model.makeCreateEditor()
@@ -88,17 +98,18 @@ public struct QuickPresetsManagerView: View {
                     set: { if !$0 { model.pendingDelete = nil } }
                 ),
                 presenting: model.pendingDelete
-            ) { _ in
+            ) { preset in
                 Button("取消", role: .cancel) {
                     model.pendingDelete = nil
                 }
+                // 用 alert 帶進來的 `preset`:按下時系統先把 alert 收起、binding 把 `pendingDelete` 清成 nil,
+                // `Task` 才開始跑,讀 `pendingDelete` 就什麼都不刪(UI 測試抓到)。
                 Button("刪除", role: .destructive) {
-                    Task { await model.confirmDelete() }
+                    Task { await model.confirmDelete(preset) }
                 }
             } message: { preset in
                 Text("確定要刪除「\(preset.name)」嗎？已建立的\(Terms.transactions)不受影響。")
             }
-        }
     }
 }
 
@@ -139,7 +150,7 @@ private struct QuickPresetManagerRow: View {
         HStack(spacing: 10) {
             Image(systemName: preset.category.symbolName)
                 .font(.title3)
-                .foregroundStyle(preset.type == .income ? .green : .red)
+                .foregroundStyle(preset.type == .income ? Color.green : Color.primary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(preset.name)

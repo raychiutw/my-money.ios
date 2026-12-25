@@ -5,7 +5,7 @@ import MyMoneyTestSupport
 import Testing
 
 @MainActor
-@Suite("總覽：常用記帳選項快捷列")
+@Suite("總覽：工具列「＋」長按的常用記帳選項(依視角過濾)")
 struct OverviewQuickPresetsTests {
     private let today = CalendarDay(year: 2026, month: 12, day: 19)
 
@@ -52,10 +52,9 @@ struct OverviewQuickPresetsTests {
         return (model, presetsRepo, dataVersion)
     }
 
-    @Test("每次開啟預設收合，載入後依目前視角過濾常用記帳選項")
-    func defaultsCollapsedAndFiltersByScope() async {
+    @Test("載入後依目前視角過濾常用記帳選項")
+    func filtersByScope() async {
         let (model, _, _) = makeModel(presets: [sharedPreset, personalPreset])
-        #expect(model.isQuickPresetsExpanded == false)
 
         await model.load()
         #expect(model.scope == .all)
@@ -94,56 +93,6 @@ struct OverviewQuickPresetsTests {
         dataVersion.bump()
         await model.refreshIfStale()
         #expect(await presetsRepo.fetchCount == 3)
-    }
-
-    @Test("標題筆數、管理按鈕文字與空狀態引導依目前視角與是否有選項切換")
-    func headerManageAndEmptyStateCopy() async {
-        let (emptyModel, _, _) = makeModel(presets: [])
-        await emptyModel.load()
-        #expect(emptyModel.quickPresetsHeaderTitle == "常用記帳選項 (0)")
-        #expect(emptyModel.quickPresetsManageButtonTitle == "設定常用")
-        #expect(emptyModel.quickPresetsEmptyMessage == "建立常用記帳選項（如早餐、加油、超市採買），日後一鍵帶入快速記帳")
-
-        let (sharedOnlyModel, _, _) = makeModel(presets: [sharedPreset])
-        await sharedOnlyModel.load()
-        #expect(sharedOnlyModel.quickPresetsHeaderTitle == "常用記帳選項 (1)")
-        #expect(sharedOnlyModel.quickPresetsManageButtonTitle == "管理常用")
-
-        sharedOnlyModel.scope = .personal
-        #expect(sharedOnlyModel.quickPresetsHeaderTitle == "常用記帳選項 (0)")
-        #expect(sharedOnlyModel.quickPresetsManageButtonTitle == "設定常用")
-        #expect(sharedOnlyModel.quickPresetsEmptyMessage == "目前「個人私帳」視角下無對應常用選項")
-
-        let (personalOnlyModel, _, _) = makeModel(presets: [personalPreset])
-        await personalOnlyModel.load()
-        personalOnlyModel.scope = .household
-        #expect(personalOnlyModel.quickPresetsEmptyMessage == "目前「家庭公帳」視角下無對應常用選項")
-    }
-
-    @Test("從總覽開啟管理常用 sheet 並新增／刪除選項後，總覽即時同步更新")
-    func quickPresetsManagerSyncsBackToOverview() async throws {
-        let (model, _, _) = makeModel(presets: [personalPreset])
-        await model.load()
-
-        let manager = try #require(model.makeQuickPresetsManager())
-        await manager.load()
-        let editor = manager.makeCreateEditor()
-        editor.name = "家庭採買"
-        editor.type = .expense
-        editor.category = TransactionCategory("生活")
-        editor.isShared = true
-        editor.amountText = "500"
-        let saved = await editor.save()
-        #expect(saved)
-
-        #expect(model.quickPresets.map(\.name) == ["早餐咖啡", "家庭採買"])
-        model.scope = .household
-        #expect(model.scopedQuickPresets.map(\.name) == ["家庭採買"])
-
-        manager.requestDelete(personalPreset)
-        await manager.confirmDelete()
-        model.scope = .all
-        #expect(model.scopedQuickPresets.map(\.name) == ["家庭採買"])
     }
 
     @Test("MainScreens 將 QuickEntryPresetRepository 注入 OverviewModel，點選後由 QuickEntryModel 預填且日期重設為今天")

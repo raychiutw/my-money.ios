@@ -80,9 +80,7 @@ public final class OverviewModel {
 
     /// 全部常用記帳選項（上游 `b3c0a9e`、`f2f41dd`，ADR-0049；嚴格個人私有，依視角過濾顯示）。
     public private(set) var quickPresets: [QuickEntryPreset] = []
-    /// 總覽常用記帳選項區塊是否展開：每次開啟預設收合（不跨啟動記憶）。
-    public var isQuickPresetsExpanded = false
-    /// 是否有注入常用記帳選項 repository（供畫面決定是否顯示區塊）。
+    /// 是否有注入常用記帳選項 repository(工具列「＋」長按才列出常用選項,#415)。
     public var supportsQuickPresets: Bool { quickPresetsRepository != nil }
 
     /// 依目前視角過濾後的常用記帳選項：`all` 全部、`household` 只列公帳、`personal` 只列私帳。
@@ -91,47 +89,6 @@ public final class OverviewModel {
         case .all: quickPresets
         case .household: quickPresets.filter(\.isShared)
         case .personal: quickPresets.filter { !$0.isShared }
-        }
-    }
-
-    /// 總覽常用記帳選項區塊標題，收合與展開時皆顯示目前視角下的筆數。
-    public var quickPresetsHeaderTitle: String {
-        "常用記帳選項 (\(scopedQuickPresets.count))"
-    }
-
-    /// 總覽常用記帳選項右側管理按鈕文字：目前視角無選項顯示「設定常用」，否則顯示「管理常用」。
-    public var quickPresetsManageButtonTitle: String {
-        scopedQuickPresets.isEmpty ? "設定常用" : "管理常用"
-    }
-
-    /// 展開後無可顯示選項時的空狀態引導文案（區分完全無範本與該視角無對應選項）。
-    public var quickPresetsEmptyMessage: String {
-        if quickPresets.isEmpty {
-            return "建立常用記帳選項（如早餐、加油、超市採買），日後一鍵帶入快速記帳"
-        }
-        let scopeName = scope == .household ? OwnershipName.household : OwnershipName.personal
-        return "目前「\(scopeName)」視角下無對應常用選項"
-    }
-
-    /// 管理畫面更新常用選項後即時同步回總覽。
-    public func syncQuickPresets(_ updated: [QuickEntryPreset]) {
-        quickPresets = updated
-        hasLoadedQuickPresets = true
-    }
-
-    /// 開啟常用記帳選項管理 sheet（回傳 `nil` 表示未注入 repository）。
-    public func makeQuickPresetsManager() -> QuickPresetsManagerModel? {
-        guard let quickPresetsRepository else { return nil }
-        let initialAccounts: [Account] = scope == .all
-            ? cashWallets.map(Account.cash) + bankAccounts.map(Account.bank) + creditCards.map(Account.creditCard)
-            : []
-        return QuickPresetsManagerModel(
-            repository: quickPresetsRepository,
-            accounts: accountRepository,
-            initialPresets: quickPresets,
-            initialAccounts: initialAccounts
-        ) { [weak self] updated in
-            self?.syncQuickPresets(updated)
         }
     }
 
@@ -357,7 +314,7 @@ public struct SummaryTile: Identifiable, Hashable, Sendable {
     public let title: String
     /// VoiceOver 念的正名。
     public let spokenTitle: String
-    /// 數字的呈現(#202、#208):可支配現金是存量、當月淨收支依正負帶 +/−、信用卡待繳是負數。
+    /// 數字的呈現(#202、#208、#409):可支配現金是存量(負才紅)、當月淨收支依正負帶 +/−(正數綠)、信用卡待繳是帶 − 的流量(一般色)。
     public let presentation: AmountPresentation
     public var amount: Money { presentation.amount }
     public var text: String { presentation.text }

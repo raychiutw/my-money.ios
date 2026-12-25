@@ -110,6 +110,7 @@ public final class TransactionEditorModel: Submitting, JointAccountGuarded {
     }
 
     public func loadRecurringPresets() async {}
+    public func clearBringIn() {}
 
     /// 編輯模式不顯示常用記帳選項與「同時存為常用記帳選項」。
     public var supportsQuickPresets: Bool { false }

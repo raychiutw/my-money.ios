@@ -97,7 +97,7 @@ final class IPadLayoutUITests: XCTestCase {
             XCTAssertTrue(me.waitForExistence(timeout: 5) && me.isHittable, "\(tab):帳號按鈕不在工具列上(被收進「…」?)")
         }
         app.buttons["toolbar.me"].tap()
-        let signOut = app.buttons["me.signOut"], delete = app.buttons["me.deleteAccount"]
+        let signOut = app.meSignOut, delete = app.buttons["me.deleteAccount"]
         XCTAssertTrue(signOut.waitForExistence(timeout: 5) && signOut.isHittable, "我的:沒有看到登出")
         XCTAssertTrue(delete.exists && delete.isHittable, "我的:不用捲動就該看到刪除帳號:\(delete.frame)")
         let version = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "版本")).firstMatch

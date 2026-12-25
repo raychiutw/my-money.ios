@@ -9,6 +9,10 @@ enum ScrollSupport {
         // sheet 蓋住 tab bar:底下只有畫面的下緣。
         let tabBar = inSheet ? app.tabBars.element(boundBy: 99) : app.tabBars.firstMatch
         let window = app.windows.firstMatch
+        // 記一筆一打開金額欄就對焦(#412 金額在最上面):鍵盤開著時表單拖不動,先按「完成」收起鍵盤。
+        if inSheet, app.keyboards.firstMatch.exists, app.buttons["完成"].firstMatch.exists {
+            app.buttons["完成"].firstMatch.tap()
+        }
         let top = window.frame.minY + 130
         for attempt in 0..<40 {
             let bottom = (tabBar.exists ? tabBar.frame.minY : window.frame.maxY) - 8
@@ -31,7 +35,9 @@ enum ScrollSupport {
 
     /// 內容往上(正)或往下(負)捲 `distance` 點。
     @MainActor
-    static func nudge(_ app: XCUIApplication, by distance: CGFloat) {
+    static func nudge(_ app: XCUIApplication, by requested: CGFloat) {
+        // 太短的拖動(不到觸控的移動門檻)清單不會捲;至少拖 50pt,外層的迴圈會再校正。
+        let distance = abs(requested) < 50 ? (requested < 0 ? -50 : 50) : requested
         let window = app.windows.firstMatch
         let height = window.frame.height
         let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))

@@ -20,7 +20,6 @@ struct OverviewScreen: View {
 
     @Environment(AppSession.self) private var session
     @State private var isEntryPresented = false
-    @State private var presetsManager: QuickPresetsManagerModel?
     /// 在總覽的導覽堆疊 push 的畫面。入口不是 `NavigationLink`:列表裡的連結會多一個箭頭。
     @State private var path: [OverviewRoute] = []
 
@@ -41,14 +40,7 @@ struct OverviewScreen: View {
             .refreshable { await model.load() }
             .toolbar {
                 ScopeFilter("視角", scope: $model.scope, identifier: "overview.scope")
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        isEntryPresented = true
-                    } label: {
-                        Label("記一筆", systemImage: "plus")
-                    }
-                    .accessibilityIdentifier("overview.add")
-                }
+                ToolbarItem(placement: .primaryAction) { addButton }
                 AccountToolbarItem()
             }
             // 視角或資料版本改變就重抓(例如從總覽或交易頁記一筆之後);從信用卡詳細頁返回時 task 會重跑，沒變就不重抓。
@@ -67,9 +59,6 @@ struct OverviewScreen: View {
             .sheet(isPresented: $isEntryPresented) {
                 TransactionFormView(model: quickEntry)
             }
-            .sheet(item: $presetsManager) { manager in
-                QuickPresetsManagerView(model: manager)
-            }
             .alert(
                 "無法更新已繳狀態",
                 isPresented: Binding(get: { model.settleError != nil }, set: { if !$0 { model.clearSettleError() } })
@@ -79,6 +68,44 @@ struct OverviewScreen: View {
                 Text(model.settleError ?? "")
             }
         }
+    }
+
+    /// 工具列「＋」:輕點記一筆;長按列出目前視角的常用記帳選項,點選預填後開記一筆(#415)。
+    /// VoiceOver 沒有長按,每個常用選項是這顆按鈕的自訂動作。沒有常用選項就是一般按鈕。
+    @ViewBuilder
+    private var addButton: some View {
+        let presets = model.supportsQuickPresets ? model.scopedQuickPresets : []
+        if presets.isEmpty {
+            Button {
+                isEntryPresented = true
+            } label: {
+                Label("記一筆", systemImage: "plus")
+            }
+            .accessibilityIdentifier("overview.add")
+        } else {
+            Menu {
+                Section("常用記帳選項") {
+                    ForEach(presets) { preset in
+                        Button(preset.name, systemImage: "bolt") { enter(preset) }
+                    }
+                }
+            } label: {
+                Label("記一筆", systemImage: "plus")
+            } primaryAction: {
+                isEntryPresented = true
+            }
+            .accessibilityIdentifier("overview.add")
+            .accessibilityActions {
+                ForEach(presets) { preset in
+                    Button("常用:\(preset.name)") { enter(preset) }
+                }
+            }
+        }
+    }
+
+    private func enter(_ preset: QuickEntryPreset) {
+        quickEntry.preparePreset(preset)
+        isEntryPresented = true
     }
 
     @ViewBuilder
@@ -102,9 +129,6 @@ struct OverviewScreen: View {
             summarySection
             if !model.overBudgets.isEmpty {
                 overBudgetSection
-            }
-            if model.supportsQuickPresets {
-                quickPresetsSection
             }
             entriesSection
             upcomingSection
@@ -147,29 +171,6 @@ struct OverviewScreen: View {
                 path.append(.budgets)
             }
             .accessibilityIdentifier("overview.overBudget")
-            .clearListRow()
-        }
-        .compactSectionSpacing()
-    }
-
-    /// 常用記帳選項預設收合快捷列（上游 `b3c0a9e`、`f2f41dd`，ADR-0049）：
-    /// 位於三格數字磚下方、功能入口格上方，依目前視角過濾顯示，點選膠囊直接預填並開啟記一筆 sheet。
-    private var quickPresetsSection: some View {
-        Section {
-            OverviewQuickPresetsBar(
-                headerTitle: model.quickPresetsHeaderTitle,
-                manageTitle: model.quickPresetsManageButtonTitle,
-                emptyMessage: model.quickPresetsEmptyMessage,
-                presets: model.scopedQuickPresets,
-                isExpanded: $model.isQuickPresetsExpanded,
-                onSelect: { preset in
-                    quickEntry.preparePreset(preset)
-                    isEntryPresented = true
-                },
-                onManage: {
-                    presetsManager = model.makeQuickPresetsManager()
-                }
-            )
             .clearListRow()
         }
         .compactSectionSpacing()

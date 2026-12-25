@@ -19,7 +19,7 @@ final class MeButtonUITests: XCTestCase {
             XCTAssertTrue(me.waitForExistence(timeout: 5), "「\(tab)」主頁面右上角沒有頭像按鈕")
 
             me.tap()
-            XCTAssertTrue(app.buttons["me.signOut"].waitForExistence(timeout: 5), "在「\(tab)」點頭像沒有打開「我的」")
+            XCTAssertTrue(app.meSignOut.waitForExistence(timeout: 5), "在「\(tab)」點頭像沒有打開「我的」")
 
             app.buttons["me.close"].tap()
             XCTAssertTrue(app.buttons["me.signOut"].waitForNonExistence(timeout: 5), "在「\(tab)」關閉之後「我的」還在")
@@ -41,10 +41,9 @@ final class MeButtonUITests: XCTestCase {
         XCTAssertTrue(app.buttons["login.retry"].waitForExistence(timeout: 10), "刪除後沒有回到未登入")
     }
 
-    /// 五個 tab 的首頁沒有標題與副標題(#108):導覽列裡不再有大標題，tab bar 已經說明目前在哪個 tab。
-    /// 總覽原本的標題是問候「早安，小明」,其他是「交易」「帳戶」「家庭」「統計」。
+    /// 五個 tab 的首頁有大標題、沒有副標題(#410 取代 #108 / ADR-0006 的「不顯示標題」):標題文字就是 tab 名稱。
     @MainActor
-    func testTabRootsHaveNoTitleOrSubtitle() throws {
+    func testTabRootsShowOnlyTheTabNameAsTitle() throws {
         let app = XCUIApplication.launchUITesting(signedIn: true)
 
         for tab in ["總覽", "記帳", "帳戶", "家庭", "統計"] {
@@ -53,8 +52,8 @@ final class MeButtonUITests: XCTestCase {
 
             let titles = app.navigationBars.staticTexts
             XCTAssertEqual(
-                titles.count, 0,
-                "「\(tab)」主頁面的導覽列還有標題或副標題:\(titles.allElementsBoundByIndex.map(\.label))"
+                titles.allElementsBoundByIndex.map(\.label), [tab],
+                "「\(tab)」主頁面的導覽列應該只有大標題,沒有副標題或其他文字"
             )
         }
     }

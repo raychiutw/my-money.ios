@@ -287,45 +287,43 @@ final class OverviewUITests: XCTestCase {
         XCTAssertEqual(relaunchedFilter.value as? String, "家庭公帳", "重開 app 之後沒有沿用選過的視角")
     }
 
-    /// 常用記帳選項預設收合快捷列(#401):預設收合，展開後隨視角過濾，點選膠囊直接帶入記一筆表單，點管理開啟管理 sheet。
+    /// 常用記帳選項在工具列「＋」長按(#415,取代總覽快捷列):輕點仍是記一筆;長按列出目前視角的常用選項,
+    /// 點選直接帶入記一筆表單。總覽上不再有快捷列。
     @MainActor
-    func testQuickPresetsCollapsedExpandAndApply() throws {
+    func testQuickPresetsLiveInPlusLongPress() throws {
         let app = XCUIApplication.launchUITesting(signedIn: true)
         _ = app.descendants(matching: .any)["overview.composition"].waitForExistence(timeout: 10)
+        XCTAssertFalse(app.buttons["overview.quickPresets.toggle"].exists, "總覽不該還有常用記帳選項快捷列")
 
-        let toggle = app.buttons["overview.quickPresets.toggle"]
-        XCTAssertTrue(ScrollSupport.revealFully(toggle, in: app), "總覽沒有常用記帳選項收合列")
-        XCTAssertEqual(toggle.value as? String, "已收合", "常用記帳選項預設應為收合")
-        XCTAssertFalse(app.buttons["quickPreset.chip.preset-coffee"].exists, "收合時不應顯示常用選項膠囊")
+        let plus = app.buttons["overview.add"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 5), "工具列沒有「記一筆」")
+        plus.press(forDuration: 1.0)
+        let coffee = app.buttons["早餐咖啡"]
+        let grocery = app.buttons["超市採買"]
+        XCTAssertTrue(coffee.waitForExistence(timeout: 3), "長按「＋」沒有列出「早餐咖啡」")
+        XCTAssertTrue(grocery.exists, "長按「＋」沒有列出「超市採買」")
 
-        // 管理常用入口即使在收合狀態也應可見並能開啟管理 sheet。
-        let manage = app.buttons["overview.quickPresets.manage"]
-        XCTAssertTrue(manage.exists, "收合時右側管理常用按鈕應維持可見")
-        manage.tap()
-        XCTAssertTrue(app.buttons["quickPresetsManager.row.preset-coffee"].waitForExistence(timeout: 5), "管理常用 sheet 沒有列出範例選項")
-        app.buttons["關閉"].tap()
+        // 隨視角過濾:家庭公帳只剩公帳的常用選項。
+        app.navigationBars["總覽"].staticTexts["總覽"].tap()
+        XCTAssertTrue(coffee.waitForNonExistence(timeout: 3), "點空白處沒有收起常用選項選單")
+        choose("家庭公帳", from: app.buttons["overview.scope"], in: app)
+        XCTAssertTrue(element(in: app, labelContaining: "當月淨收支(家庭公帳)").waitForExistence(timeout: 5), "沒有切到家庭視角")
+        plus.press(forDuration: 1.0)
+        XCTAssertTrue(grocery.waitForExistence(timeout: 3), "家庭公帳視角應保留公帳常用選項")
+        XCTAssertFalse(coffee.exists, "家庭公帳視角不應列出私帳常用選項")
+        app.navigationBars["總覽"].staticTexts["總覽"].tap()
+        XCTAssertTrue(grocery.waitForNonExistence(timeout: 3), "點空白處沒有收起常用選項選單")
 
-        // 展開後依視角過濾，再點選私帳常用選項直接帶入記一筆。
-        toggle.tap()
-        let coffeeChip = app.buttons["quickPreset.chip.preset-coffee"]
-        let groceryChip = app.buttons["quickPreset.chip.preset-grocery"]
-        XCTAssertTrue(coffeeChip.waitForExistence(timeout: 3), "展開後沒有顯示「早餐咖啡」膠囊")
-        XCTAssertTrue(groceryChip.exists, "展開後沒有顯示「超市採買」膠囊")
-
-        let filter = app.buttons["overview.scope"]
-        choose("家庭公帳", from: filter, in: app)
-        XCTAssertTrue(groceryChip.waitForExistence(timeout: 3), "家庭公帳視角應保留公帳常用選項")
-        XCTAssertFalse(coffeeChip.exists, "家庭公帳視角不應顯示私帳常用選項")
-
-        choose("全部", from: filter, in: app)
-        XCTAssertTrue(coffeeChip.waitForExistence(timeout: 3))
-        coffeeChip.tap()
+        choose("全部", from: app.buttons["overview.scope"], in: app)
+        XCTAssertTrue(element(in: app, labelContaining: "當月淨收支").waitForExistence(timeout: 5))
+        plus.press(forDuration: 1.0)
+        XCTAssertTrue(coffee.waitForExistence(timeout: 3))
+        coffee.tap()
 
         let amount = app.textFields["quickEntry.amount"]
         XCTAssertTrue(amount.waitForExistence(timeout: 5), "點選常用選項後沒有開啟記一筆表單")
         XCTAssertEqual(amount.value as? String, "65", "點選常用選項沒有帶入預設金額")
-        let note = app.textFields["quickEntry.note"]
-        XCTAssertEqual(note.value as? String, "超商美式", "點選常用選項沒有帶入預設備註")
+        XCTAssertEqual(app.textFields["quickEntry.note"].value as? String, "超商美式", "點選常用選項沒有帶入預設備註")
     }
 
     /// 點 toolbar 的篩選按鈕打開選單，再點選項。

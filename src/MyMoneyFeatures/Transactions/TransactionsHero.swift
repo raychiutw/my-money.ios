@@ -29,7 +29,7 @@ struct TransactionsHero: View {
     private var numbers: some View {
         let net = BigNumber(title: "淨收支", amount: .net(model.net))
         let income = stat("收入", model.totalIncome, text: model.totalIncome.formatted(flow: .inflow), color: .green)
-        let expense = stat("支出", model.totalExpense, text: model.totalExpense.formatted(flow: .outflow), color: .red)
+        let expense = stat("支出", model.totalExpense, text: model.totalExpense.formatted(flow: .outflow), color: .primary)
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .bottom, spacing: 16) {
                 net

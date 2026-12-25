@@ -41,7 +41,7 @@ public enum AmountFlow: Sendable {
     case inflow
 }
 
-/// 金額的顏色角色(#202):負數紅、正數綠、零一般文字色。
+/// 金額的顏色角色(#202、#409):綠色是進來的錢,紅色只給壞事(存量為負、超支),其餘一般文字色。
 public enum AmountTone: Hashable, Sendable {
     case negative
     case positive
@@ -70,14 +70,14 @@ extension Money {
         amount == 0 ? formatted() : formatted(flow: amount < 0 ? .outflow : .inflow)
     }
 
-    /// 依自己的正負的顏色角色。
+    /// 淨額(流量的結果)的顏色角色:正數綠,負數與零一般色。紅色只給超支、透支(存量為負)、錯誤與刪除(#409)。
     public var tone: AmountTone {
-        amount < 0 ? .negative : (amount > 0 ? .positive : .neutral)
+        amount > 0 ? .positive : .neutral
     }
 
-    /// 流量的顏色角色:金額是零時一般色,否則由方向決定。
+    /// 流量的顏色角色:錢進來綠色,錢出去一般色(文字主色加 −,不上紅,#409)。
     public func tone(of flow: AmountFlow) -> AmountTone {
-        amount == 0 ? .neutral : (flow == .outflow ? .negative : .positive)
+        amount == 0 ? .neutral : (flow == .outflow ? .neutral : .positive)
     }
 }
 
@@ -85,8 +85,9 @@ extension Money {
 ///
 /// 數字磚、卡片、摘要列、金額列、大數字只收這個結果,不再各自配對「文字、顏色、警示」(#202 的規則集中在這裡):
 /// - `stock`:存量(餘額、可支配現金),原樣顯示,為負時紅色;
-/// - `outflow`/`inflow`:流量與負債(支出、待繳、收入),帶 −/+、紅或綠,零不帶號;
-/// - `net`:淨額,依自己的正負;
+/// - `outflow`/`inflow`:流量與負債(支出、待繳、收入),帶 −/+;支出一般色、收入綠色,零不帶號;
+/// - `overspend`:超支與不足,帶 −、紅色;
+/// - `net`:淨額,依自己的正負帶號,正數綠、負數一般色;
 /// - `plain`:原樣、一般色(骨架佔位、不需要警示的數字)。
 public struct AmountPresentation: Hashable, Sendable {
     public let amount: Money
@@ -112,6 +113,11 @@ public struct AmountPresentation: Hashable, Sendable {
 
     public static func outflow(_ amount: Money) -> AmountPresentation {
         AmountPresentation(amount: amount, text: amount.formatted(flow: .outflow), tone: amount.tone(of: .outflow))
+    }
+
+    /// 超支與不足:文字跟流量一樣帶 −,但這是「壞事」,所以用紅色(#409:一般支出不上紅,紅只給超支、透支、錯誤與刪除)。
+    public static func overspend(_ amount: Money) -> AmountPresentation {
+        AmountPresentation(amount: amount, text: amount.formatted(flow: .outflow), tone: amount == .zero ? .neutral : .negative)
     }
 
     public static func inflow(_ amount: Money) -> AmountPresentation {

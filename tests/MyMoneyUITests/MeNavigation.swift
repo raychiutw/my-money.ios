@@ -7,6 +7,14 @@ extension XCUIApplication {
         buttons["toolbar.me"].tap()
     }
 
+    /// 「我的」的登出鈕:設定列變多(#414 常用記帳選項)之後在第一屏外(惰性清單),先捲到它。
+    @MainActor
+    var meSignOut: XCUIElement {
+        let button = buttons["me.signOut"]
+        if !button.exists { _ = ScrollSupport.revealFully(button, in: self, inSheet: true) }
+        return button
+    }
+
     /// 從總覽的功能入口進去(#178;週期收支、儲蓄目標、現金流預測原本在「我的」的「規劃」分頁)。
     /// `identifier` 是入口的 destination(`home.entry.<identifier>`):recurring、goals、forecast(#196:tab 已有的功能不再有入口)。入口可能在畫面下方(大字級更下面),先捲到整個看得到再點。
     @MainActor

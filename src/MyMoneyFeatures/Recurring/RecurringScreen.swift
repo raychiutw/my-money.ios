@@ -136,7 +136,7 @@ struct RecurringScreen: View {
             if let pool = model.reservePool {
                 SummaryRow(title: "本月預留", amount: .outflow(pool.baseRemainingMonthlyExpense))
                 ForEach(model.reservePoolRows, id: \.title) { row in
-                    AmountRow(title: row.title, amount: row.isWarning ? .outflow(row.amount) : .plain(row.amount))
+                    AmountRow(title: row.title, amount: row.isWarning ? .overspend(row.amount) : .plain(row.amount))
                 }
             } else {
                 SummaryRow(title: Terms.expenseAmortization, amount: .outflow(model.monthlyExpense))

@@ -378,8 +378,8 @@ final class TransactionsUITests: XCTestCase {
         return (calendar.component(.year, from: date), calendar.component(.month, from: date))
     }
 
-    /// 記一筆與編輯交易共用同一份表單，欄位順序一致(#129):帳戶、日期在最上面，接著歸屬、金額、備註、分類。
-    /// 以前帳戶與日期在最底下，每次都要捲到底才能選。帳戶仍然每次都是空的(上游 ADR 0011)。
+    /// 記一筆與編輯交易共用同一份表單，欄位順序一致(#412):金額在最上面(AX5 第一屏就看得到),接著帳戶、日期、歸屬、備註、分類。
+    /// 帳戶仍然每次都是空的(上游 ADR 0011)。
     @MainActor
     func testFormFieldsStartWithAccountAndDateInQuickEntryAndEditor() throws {
         let app = XCUIApplication.launchUITesting(signedIn: true)
@@ -402,7 +402,7 @@ final class TransactionsUITests: XCTestCase {
         assertFormOrder(in: app, context: "編輯交易")
     }
 
-    /// 表單裡各欄位由上到下的順序:帳戶、日期、(歸屬)、金額、備註。
+    /// 表單裡各欄位由上到下的順序:金額、帳戶、日期、(歸屬)、備註。
     @MainActor
     private func assertFormOrder(in app: XCUIApplication, context: String) {
         let form = app.collectionViews.firstMatch
@@ -412,7 +412,7 @@ final class TransactionsUITests: XCTestCase {
         let note = app.textFields["quickEntry.note"]
         XCTAssertTrue(account.exists && date.exists && amount.exists && note.exists, "\(context):找不到欄位 帳戶\(account.exists) 日期\(date.exists) 金額\(amount.exists) 備註\(note.exists)")
         XCTAssertLessThan(account.frame.minY, date.frame.minY, "\(context):帳戶不在日期上面")
-        XCTAssertLessThan(date.frame.minY, amount.frame.minY, "\(context):日期不在金額上面")
+        XCTAssertLessThan(amount.frame.minY, account.frame.minY, "\(context):金額不在帳戶上面(#412:金額放第一區)")
         XCTAssertLessThan(amount.frame.minY, note.frame.minY, "\(context):金額不在備註上面")
     }
 
@@ -582,6 +582,8 @@ final class TransactionsUITests: XCTestCase {
         let fresh = XCUIApplication.launchUITesting(flags: ["-uiTestingManyTransactions"], signedIn: true)
         fresh.tabBars.buttons["記帳"].tap()
         let search = fresh.searchFields.firstMatch
+        // 搜尋欄預設收起(#411),往下拉才出現。
+        for _ in 0..<5 where !(search.exists && search.isHittable) { fresh.swipeDown() }
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.tap()
         search.typeText("分頁測試0")
