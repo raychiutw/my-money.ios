@@ -73,6 +73,11 @@ public final class QuickPresetsManagerModel: Identifiable {
 
     public func confirmDelete() async {
         guard let target = pendingDelete else { return }
+        await confirmDelete(target)
+    }
+
+    /// 刪除指定的選項(畫面從 alert 帶進來,不依賴 `pendingDelete` 還在不在)。
+    public func confirmDelete(_ target: QuickEntryPreset) async {
         isDeleting = true
         defer { isDeleting = false }
         errorMessage = nil

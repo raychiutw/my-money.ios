@@ -45,8 +45,9 @@ final class MeSheetUITests: XCTestCase {
         row.tap()
 
         XCTAssertTrue(app.buttons["quickPresetsManager.row.preset-coffee"].waitForExistence(timeout: 5), "管理頁沒有列出範例選項")
-        XCTAssertTrue(app.navigationBars.buttons["BackButton"].exists || app.navigationBars.buttons.firstMatch.exists, "push 進來的管理頁沒有返回鈕")
-        XCTAssertFalse(app.buttons["關閉"].exists && app.buttons["quickPresetsManager.row.preset-coffee"].exists && app.buttons["me.close"].exists == false, "管理頁不該是疊上去的第二層 sheet")
+        // push 進來:導覽列有返回鈕(標題是「我的」),且沒有第二層 sheet 的 ✕(「關閉」)。
+        XCTAssertTrue(app.navigationBars.buttons["我的"].exists || app.navigationBars.buttons["BackButton"].exists, "push 進來的管理頁沒有返回鈕")
+        XCTAssertFalse(app.buttons["關閉"].exists, "管理頁不該是疊上去的第二層 sheet(有 ✕)")
 
         let coffee = app.buttons["quickPresetsManager.row.preset-coffee"]
         coffee.swipeLeft()

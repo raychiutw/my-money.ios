@@ -17,6 +17,45 @@ struct TransactionsScreen: View {
     /// 點了點不開的列:跳出簡短說明(#146)。
     @State private var explained: MyMoneyDomain.Transaction?
 
+    /// 工具列「＋」:輕點記一筆;長按列出常用記帳選項(跟總覽一致,#415),點選預填後開記一筆。
+    /// 記帳頁的視角是篩選,不是新增的歸屬,所以列出全部常用選項。VoiceOver 以自訂動作提供。
+    @ViewBuilder
+    private var addButton: some View {
+        let presets = quickEntry.supportsQuickPresets ? quickEntry.quickPresets : []
+        if presets.isEmpty {
+            Button {
+                isEntryPresented = true
+            } label: {
+                Label("記一筆", systemImage: "plus")
+            }
+            .accessibilityIdentifier("transactions.add")
+        } else {
+            Menu {
+                Section("常用記帳選項") {
+                    ForEach(presets) { preset in
+                        Button(preset.name, systemImage: "bolt") {
+                            quickEntry.preparePreset(preset)
+                            isEntryPresented = true
+                        }
+                    }
+                }
+            } label: {
+                Label("記一筆", systemImage: "plus")
+            } primaryAction: {
+                isEntryPresented = true
+            }
+            .accessibilityIdentifier("transactions.add")
+            .accessibilityActions {
+                ForEach(presets) { preset in
+                    Button("常用:\(preset.name)") {
+                        quickEntry.preparePreset(preset)
+                        isEntryPresented = true
+                    }
+                }
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             content
@@ -42,20 +81,15 @@ struct TransactionsScreen: View {
                         .accessibilityValue(model.filterSummary)
                         .accessibilityIdentifier("transactions.filter")
                     }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            isEntryPresented = true
-                        } label: {
-                            Label("記一筆", systemImage: "plus")
-                        }
-                        .accessibilityIdentifier("transactions.add")
-                    }
+                    ToolbarItem(placement: .primaryAction) { addButton }
                     AccountToolbarItem()
                 }
                 // 資料版本改變就重抓。篩選改了由 sheet 的「完成」查詢(只查詢一次),這裡不跟著篩選重抓。
                 .task(id: model.reloadKey) {
                     await model.load(keepingLoaded: true)
                 }
+                // 工具列「＋」長按要列出常用記帳選項(#415):記一筆沒開過也要先載入。
+                .task(id: model.reloadKey) { await quickEntry.loadQuickPresets() }
                 // 關鍵字停手 0.4 秒才送給後端查詢(後端篩選,#317);一路打字會取消前一次的等待。
                 .task(id: model.keyword) {
                     do { try await Task.sleep(for: .milliseconds(400)) } catch { return }

@@ -130,8 +130,6 @@ struct OverviewScreen: View {
             if !model.overBudgets.isEmpty {
                 overBudgetSection
             }
-            if model.supportsQuickPresets {
-            }
             entriesSection
             upcomingSection
             accountsSection

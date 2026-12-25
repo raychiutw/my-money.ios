@@ -99,7 +99,7 @@ struct OverviewLowerTests {
         #expect(settled.summaryTiles.map(\.isWarning) == [false, false, false])
     }
 
-    @Test("磚的數字與顏色(#202):可支配現金是存量(負才紅)、當月淨收支依正負帶號與綠紅、信用卡待繳是紅色負數")
+    @Test("磚的數字與顏色(#202):可支配現金是存量(負才紅)、當月淨收支依正負帶號(正數綠)、信用卡待繳是一般色負數(#409)")
     func tileSignsAndTones() async throws {
         let summary = BalanceSummary(
             cashTotal: .zero, bankBalanceTotal: Money(1000), billedDebtTotal: Money(9000), unbilledDebtTotal: Money(178),

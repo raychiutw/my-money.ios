@@ -93,6 +93,18 @@ struct QuickPresetsManagerTests {
         #expect(await repo.deletedIDs == [coffee.id])
     }
 
+    @Test("alert 收起時 pendingDelete 先被清成 nil,帶著選項確認仍然刪得掉(UI 測試抓到的競態)")
+    func confirmDeleteWithTargetSurvivesClearedPending() async {
+        let (manager, repo) = makeManager(presets: [coffee, grocery])
+        manager.requestDelete(coffee)
+        manager.pendingDelete = nil
+
+        await manager.confirmDelete(coffee)
+
+        #expect(manager.presets == [grocery])
+        #expect(await repo.deletedIDs == [coffee.id])
+    }
+
     @Test("新增常用選項表單：驗證名稱與金額、允許金額與帳戶留空，並遵守家庭公用帳戶防線")
     func createEditorValidationAndJointAccountGuard() async {
         var synced: [QuickEntryPreset] = []

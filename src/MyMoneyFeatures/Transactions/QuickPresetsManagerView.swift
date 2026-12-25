@@ -95,17 +95,17 @@ public struct QuickPresetsManagerView: View {
                 "刪除常用記帳選項",
                 isPresented: Binding(
                     get: { model.pendingDelete != nil },
-                    // 不在這裡清掉:按「刪除」時系統先把 alert 收起(呼叫這個 setter),`Task` 裡的 `confirmDelete()` 才開始跑,
-                    // 這時 `pendingDelete` 已經是 nil 就什麼都不刪(UI 測試抓到)。取消、刪除成功與失敗各自清掉。
-                    set: { _ in }
+                    set: { if !$0 { model.pendingDelete = nil } }
                 ),
                 presenting: model.pendingDelete
-            ) { _ in
+            ) { preset in
                 Button("取消", role: .cancel) {
                     model.pendingDelete = nil
                 }
+                // 用 alert 帶進來的 `preset`:按下時系統先把 alert 收起、binding 把 `pendingDelete` 清成 nil,
+                // `Task` 才開始跑,讀 `pendingDelete` 就什麼都不刪(UI 測試抓到)。
                 Button("刪除", role: .destructive) {
-                    Task { await model.confirmDelete() }
+                    Task { await model.confirmDelete(preset) }
                 }
             } message: { preset in
                 Text("確定要刪除「\(preset.name)」嗎？已建立的\(Terms.transactions)不受影響。")
@@ -150,7 +150,7 @@ private struct QuickPresetManagerRow: View {
         HStack(spacing: 10) {
             Image(systemName: preset.category.symbolName)
                 .font(.title3)
-                .foregroundStyle(preset.type == .income ? .green : .red)
+                .foregroundStyle(preset.type == .income ? Color.green : Color.primary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(preset.name)

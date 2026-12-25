@@ -89,7 +89,6 @@ struct TransactionFormView<Model: TransactionForm>: View {
     /// 編輯模式點擊「複製為新收支」時呼叫：由外層關閉編輯 sheet 後改以預填草稿開啟新增表單。
     var onDuplicate: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var focusedField: Field?
     /// 這次打開有沒有開始過新的一筆:`.task` 在從帳戶清單頁返回時會再跑，重設只能做一次。
     @State private var didStartEntry = false
@@ -342,7 +341,7 @@ struct TransactionFormView<Model: TransactionForm>: View {
             }
         } label: {
             LabeledContent("帶入") {
-                Text(menu.selectionTitle ?? "常用、週期項目")
+                Text(menu.selectionTitle ?? "不套用")
                     .foregroundStyle(menu.selectionTitle == nil ? Color.secondary : Color.ciText)
                     .multilineTextAlignment(.trailing)
             }
