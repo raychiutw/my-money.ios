@@ -35,7 +35,9 @@ enum ScrollSupport {
 
     /// 內容往上(正)或往下(負)捲 `distance` 點。
     @MainActor
-    static func nudge(_ app: XCUIApplication, by distance: CGFloat) {
+    static func nudge(_ app: XCUIApplication, by requested: CGFloat) {
+        // 太短的拖動(不到觸控的移動門檻)清單不會捲;至少拖 50pt,外層的迴圈會再校正。
+        let distance = abs(requested) < 50 ? (requested < 0 ? -50 : 50) : requested
         let window = app.windows.firstMatch
         let height = window.frame.height
         let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
