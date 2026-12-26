@@ -64,6 +64,38 @@ struct CIPaletteTests {
         #expect(distance <= 8, "\(appearance):文字色相 \(hue)° 離填色 \(fill)° 太遠")
     }
 
+    @Test("選取淡底色:淺色 #FCECEE、深色 #3A1E24,增強對比沿用同一組", arguments: CIPalette.Appearance.allCases)
+    func selectionTintValues(appearance: CIPalette.Appearance) {
+        let dark = appearance == .dark || appearance == .darkIncreasedContrast
+        let expected = dark ? RGB(red: 0x3A, green: 0x1E, blue: 0x24) : RGB(red: 0xFC, green: 0xEC, blue: 0xEE)
+
+        #expect(CIPalette.selectionTint(for: appearance) == expected)
+    }
+
+    @Test("品牌文字色放在選取淡底色上至少 4.5:1(增強對比 7:1)", arguments: CIPalette.Appearance.allCases)
+    func textOnSelectionTint(appearance: CIPalette.Appearance) {
+        let ratio = CIPalette.text(for: appearance).contrastRatio(with: CIPalette.selectionTint(for: appearance))
+
+        #expect(ratio >= (Self.isIncreased(appearance) ? 7 : 4.5), "\(appearance):文字對選取底色只有 \(ratio):1")
+    }
+
+    @Test("主文字(黑/白)放在選取淡底色上至少 7:1", arguments: CIPalette.Appearance.allCases)
+    func primaryTextOnSelectionTint(appearance: CIPalette.Appearance) {
+        let primary = (appearance == .dark || appearance == .darkIncreasedContrast) ? Self.white : Self.black
+        let ratio = primary.contrastRatio(with: CIPalette.selectionTint(for: appearance))
+
+        #expect(ratio >= 7, "\(appearance):主文字對選取底色只有 \(ratio):1")
+    }
+
+    @Test("選取淡底色不等於填色(只是淡底,不是主色)")
+    func selectionTintIsSubtle() {
+        for appearance in CIPalette.Appearance.allCases {
+            let tint = CIPalette.selectionTint(for: appearance)
+
+            #expect(tint != CIPalette.fill(for: appearance))
+        }
+    }
+
     @Test("WCAG 對比公式:黑底白字是 21:1")
     func contrastFormula() {
         #expect(Self.black.contrastRatio(with: Self.white) == 21)
