@@ -453,3 +453,22 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | `quick-presets-reorder.json` | `PUT /quick-presets/reorder {ids: [id2, id1]}` | 200 | 批次更新排序回 `{success: true}` |
 | `quick-presets-delete.json` | `DELETE /quick-presets/:id`,刪除「早餐咖啡」 | 200 | 刪除成功回 `{success: true}` |
 | `quick-presets-delete-not-found.json` | 再刪一次同一個 id | 404 | 「找不到該常用記帳選項」原樣傳遞 |
+
+## 對齊上游 ADR 0051 與結帳週期明細(2026-12-26,上游 `5478678`,#421、規格 #420)
+
+全部錄自 prod,測試帳號。代墊分頁那四份先讓測試帳號建立只有自己的家庭「iOS 測試家庭」、記三筆家庭代墊(各 100、110、120,日期 12/08～12/10)並逐筆報銷,錄完把造出的收支全部刪除、離開家庭,四個帳戶餘額與錄製前一致(存款 94300、信用卡 16380、小額卡 13000、共同基金 6900、皮夾 1750)。
+
+| fixture | 請求 | HTTP | 用來驗證 |
+|---|---|---|---|
+| `households-advances-history-all.json` | `GET /households/advances`(不帶分頁參數) | 200 | 每位成員多 `settled_total`、`settled_has_more`、`reimbursement_total`、`reimbursement_has_more`;已結清 3 筆、報銷單 6 筆(每筆報銷兩邊的紀錄)全部回來,兩個旗標都是 false |
+| `households-advances-history-page1.json` | `GET /households/advances?history_limit=1&history_offset=0` | 200 | 兩個清單各 1 筆,兩個旗標 true |
+| `households-advances-history-page2.json` | `…&history_offset=1` | 200 | 第二批,旗標仍是 true |
+| `households-advances-history-last.json` | `…&history_offset=2` | 200 | 已結清到底(`settled_has_more` false),報銷單還有(`reimbursement_has_more` true):兩個旗標各自獨立,共用同一組位移 |
+| `transactions-cycle-current-plain.json` | `GET /transactions?account_id=<信用卡,結帳日 15 號>&from=2026-12-16&to=2027-01-15`;卡上有 12/10 延至下期 300(上期延入)、12/20 一般 500、12/22 延至下期 200(錄完刪除) | 200 | 只有本期區間內兩筆 |
+| `transactions-cycle-current-with-prior-deferred.json` | 同上加 `include_prior_deferred=1` | 200 | 多出 12/10 的上期延入款(未出帳、`defer_to_next_statement: 1`),本期內延至下期的 12/22 仍在 |
+| `transactions-summary-range-plain.json` | `GET /transactions/summary/range`,同上條件 | 200 | 支出 700、2 筆 |
+| `transactions-summary-range-with-prior-deferred.json` | 同上加 `include_prior_deferred=1` | 200 | 支出 1000、3 筆:區間統計與清單一致 |
+| `dashboard-bootstrap-all.json`、`-household.json`、`-personal.json` | `GET /dashboard/bootstrap?scope=…&month=2026-12` | 200 | 聚合回應的鍵:`balance`、`accounts`、`all_accounts`、`transactions`、`monthly_stats`、`budgets`、`budget_summary`、`goals`、`recurring_items`、`quick_presets` |
+
+沒錄到:歷史週期(`cycle_statement_date`)。要有歷史週期必須讓信用卡實際出帳一次,會改動卡的已出帳與未出帳餘額,風險高,規格 #420 決定不錄;iOS 只把參數帶過去,歷史週期的納入規則由後端負責。
+
