@@ -39,16 +39,39 @@ struct CreditCardCycleTests {
     }
 
     private func make(
-        _ card: CreditCard, transactions: [Transaction], isMasked: Bool = false,
+        _ card: CreditCard, transactions: [Transaction], isMasked: Bool = false, pageSize: Int = 100, maxPages: Int = 50,
         onOpenLedger: @escaping @MainActor (LedgerFilterRequest) -> Void = { _ in }
     ) -> (CreditCardCycleModel, InMemoryTransactionRepository) {
         let repository = InMemoryTransactionRepository(transactions: transactions)
         let model = CreditCardCycleModel(
             card: card, isMasked: isMasked, repository: repository, currentUser: me,
             context: SessionContext(defaults: UserDefaults.isolated(), locale: Locale(identifier: "zh_Hant_TW"), today: { today }),
-            onOpenLedger: onOpenLedger
+            pageSize: pageSize, maxPages: maxPages, onOpenLedger: onOpenLedger
         )
         return (model, repository)
+    }
+
+    @Test("明細多到抓滿頁數上限還有下一頁:顯示失敗,不拿截斷的明細加總(摘要是客戶端加總,少抓一頁數字就錯)")
+    func hittingThePageLimitFailsInsteadOfSummingTruncatedRows() async {
+        let (model, _) = make(card(), transactions: sample, pageSize: 1, maxPages: 2)
+
+        await model.load()
+
+        guard case .failed = model.phase else {
+            Issue.record("抓滿上限仍有下一頁卻是 \(model.phase)")
+            return
+        }
+        #expect(model.summary == nil)
+    }
+
+    @Test("頁數剛好夠:最後一頁沒有下一頁就正常載入")
+    func exactlyEnoughPagesLoads() async {
+        let (model, _) = make(card(), transactions: sample, pageSize: 1, maxPages: 3)
+
+        await model.load()
+
+        #expect(model.phase == .loaded)
+        #expect(model.summary != nil)
     }
 
     @Test("預設是進行中週期 12/16 到 1/15,查詢帶帳戶、起訖日與 include_prior_deferred,沒有結帳日參數")

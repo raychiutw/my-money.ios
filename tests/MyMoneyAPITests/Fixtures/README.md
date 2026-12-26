@@ -468,7 +468,8 @@ DPoP(#337,2026-11-15 重錄):腳本每次用 openssl 產生暫時的 P-256 金�
 | `transactions-cycle-current-with-prior-deferred.json` | 同上加 `include_prior_deferred=1` | 200 | 多出 12/10 的上期延入款(未出帳、`defer_to_next_statement: 1`),本期內延至下期的 12/22 仍在 |
 | `transactions-summary-range-plain.json` | `GET /transactions/summary/range`,同上條件 | 200 | 支出 700、2 筆 |
 | `transactions-summary-range-with-prior-deferred.json` | 同上加 `include_prior_deferred=1` | 200 | 支出 1000、3 筆:區間統計與清單一致 |
-| `dashboard-bootstrap-all.json`、`-household.json`、`-personal.json` | `GET /dashboard/bootstrap?scope=…&month=2026-12` | 200 | 聚合回應的鍵:`balance`、`accounts`、`all_accounts`、`transactions`、`monthly_stats`、`budgets`、`budget_summary`、`goals`、`recurring_items`、`quick_presets` |
+
+`GET /dashboard/bootstrap` 也錄過三種 scope(2026-12-26),評估後不採用(#427,見 docs/parity.md),fixture 已移除避免留下沒人用的資產;要再評估時重錄。
 
 沒錄到:歷史週期(`cycle_statement_date`)。要有歷史週期必須讓信用卡實際出帳一次,會改動卡的已出帳與未出帳餘額,風險高,規格 #420 決定不錄;iOS 只把參數帶過去,歷史週期的納入規則由後端負責。
 

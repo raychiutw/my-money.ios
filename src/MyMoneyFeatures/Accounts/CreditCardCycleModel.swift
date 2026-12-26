@@ -11,10 +11,6 @@ import Observation
 @MainActor
 @Observable
 public final class CreditCardCycleModel {
-    /// 單頁上限;週期明細要全部載入才能加總,一頁一頁抓到沒有下一頁為止。
-    static let pageSize = 100
-    /// 防止異常的無限迴圈(後端游標不前進時)。
-    private static let maxPages = 50
 
     public private(set) var card: CreditCard
     public private(set) var cycle: StatementCycle
@@ -32,6 +28,10 @@ public final class CreditCardCycleModel {
     @ObservationIgnored private let currentUser: UserID?
     @ObservationIgnored private let context: SessionContext
     @ObservationIgnored private let onOpenLedger: @MainActor (LedgerFilterRequest) -> Void
+    /// 單頁筆數;週期明細要全部載入才能加總,一頁一頁抓到沒有下一頁為止。
+    @ObservationIgnored private let pageSize: Int
+    /// 頁數上限(防止後端游標不前進的無限迴圈);抓滿還有下一頁就失敗,不拿截斷的明細加總。
+    @ObservationIgnored private let maxPages: Int
     @ObservationIgnored private var token = 0
 
     public init(
@@ -40,6 +40,8 @@ public final class CreditCardCycleModel {
         repository: any TransactionRepository,
         currentUser: UserID?,
         context: SessionContext,
+        pageSize: Int = 100,
+        maxPages: Int = 50,
         onOpenLedger: @escaping @MainActor (LedgerFilterRequest) -> Void
     ) {
         self.card = card
@@ -48,6 +50,8 @@ public final class CreditCardCycleModel {
         self.currentUser = currentUser ?? context.userID
         self.context = context
         self.onOpenLedger = onOpenLedger
+        self.pageSize = pageSize
+        self.maxPages = maxPages
         self.cycle = StatementCycle.current(on: context.today(), statementDay: card.statementDay)
     }
 
@@ -89,7 +93,7 @@ public final class CreditCardCycleModel {
 
     /// 本期區間內已延至下期的項目:留在清單,標示並不計入淨消費。
     public func isDeferredInCycle(_ transaction: Transaction) -> Bool {
-        transaction.billing == .deferred && transaction.date >= cycle.start
+        CycleStatementSummary.isDeferredWithinCycle(transaction, cycleStart: cycle.start)
     }
 
     public func content(of transaction: Transaction) -> TransactionRowContent {
@@ -126,12 +130,17 @@ public final class CreditCardCycleModel {
         await load()
     }
 
-    /// 這個週期送給後端的條件:進行中的週期併入上期延入;歷史週期另帶結帳日(週期迄日);自然月沒有上期延入的概念。
+    /// 自然月沒有上期延入的概念,其餘週期都併入。本期明細的查詢與「前往記帳」共用這兩個判斷,清單才會一致。
+    private var includesPriorDeferred: Bool { !cycle.isNaturalMonth }
+
+    /// 歷史週期另帶結帳日(週期迄日);進行中的週期與自然月不帶。
+    private var statementDate: CalendarDay? { includesPriorDeferred && !isCurrent ? cycle.end : nil }
+
+    /// 這個週期送給後端的條件。
     private var query: TransactionQuery {
         TransactionQuery(
             scope: .all, from: cycle.start, to: cycle.end, accountID: card.id,
-            includePriorDeferred: !cycle.isNaturalMonth,
-            cycleStatementDate: (!cycle.isNaturalMonth && !isCurrent) ? cycle.end : nil
+            includePriorDeferred: includesPriorDeferred, cycleStatementDate: statementDate
         )
     }
 
@@ -145,12 +154,18 @@ public final class CreditCardCycleModel {
         do {
             var rows: [Transaction] = []
             var cursor: String?
-            for _ in 0..<Self.maxPages {
-                let page = try await repository.page(query, cursor: cursor, limit: Self.pageSize)
+            var finished = false
+            for _ in 0..<maxPages {
+                let page = try await repository.page(query, cursor: cursor, limit: pageSize)
                 rows += page.transactions
-                guard let next = page.nextCursor else { break }
+                guard let next = page.nextCursor else {
+                    finished = true
+                    break
+                }
                 cursor = next
             }
+            // 摘要是客戶端加總,少抓一頁數字就錯:抓滿上限還有下一頁就當作失敗。
+            guard finished else { throw RepositoryError.rejected("這個週期的明細太多，無法完整載入") }
             guard mine == token, !Task.isCancelled else { return }
             apply(rows, cycleStart: start)
             phase = .loaded
@@ -183,8 +198,7 @@ public final class CreditCardCycleModel {
     public func openLedger() {
         onOpenLedger(LedgerFilterRequest(
             account: AccountChoice(id: card.id, name: card.name), from: cycle.start, to: cycle.end,
-            includePriorDeferred: !cycle.isNaturalMonth,
-            cycleStatementDate: (!cycle.isNaturalMonth && !isCurrent) ? cycle.end : nil
+            includePriorDeferred: includesPriorDeferred, cycleStatementDate: statementDate
         ))
     }
 

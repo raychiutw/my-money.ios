@@ -21,6 +21,12 @@ public struct CycleStatementSummary: Equatable, Sendable {
     /// 週期淨消費(刷卡 − 刷退),與預計出帳金額一致。
     public var netSpending: Money { purchaseTotal - refundTotal }
 
+    /// 本期區間內已標「延至下期」的項目:留在清單並標示,不計入本期淨消費(上游 CONTEXT「信用卡結帳週期明細彈窗」第 4 點)。
+    /// 畫面標示與加總共用這一條,兩邊才不會不一致。
+    public static func isDeferredWithinCycle(_ transaction: Transaction, cycleStart: CalendarDay) -> Bool {
+        transaction.billing == .deferred && transaction.date >= cycleStart
+    }
+
     public init(transactions: [Transaction], cycleStart: CalendarDay) {
         var purchaseTotal = Money.zero, refundTotal = Money.zero, repaymentTotal = Money.zero
         var purchaseCount = 0, refundCount = 0, repaymentCount = 0, deferredCount = 0
@@ -31,7 +37,7 @@ public struct CycleStatementSummary: Equatable, Sendable {
                 continue
             }
             // 本期區間內已延至下期的項目:留在清單,但不算進本期淨消費。
-            if transaction.billing == .deferred, transaction.date >= cycleStart {
+            if Self.isDeferredWithinCycle(transaction, cycleStart: cycleStart) {
                 deferredCount += 1
                 continue
             }

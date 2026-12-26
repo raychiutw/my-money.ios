@@ -163,6 +163,23 @@ struct TransactionsTranslationTests {
         #expect(page.transactions.count == 2)
     }
 
+    @Test("後端要帳戶與起日才認含上期延入:缺帳戶或缺起日時不送 include_prior_deferred,結帳日也不送")
+    func priorDeferredNeedsAccountAndFromDate() async throws {
+        let day = CalendarDay(year: 2026, month: 12, day: 16)
+        try stub.reply(status: 200, fixture: "transactions-cycle-current-plain.json")
+        for query in [
+            TransactionQuery(from: day, includePriorDeferred: true, cycleStatementDate: day),
+            TransactionQuery(accountID: AccountID("a"), includePriorDeferred: true, cycleStatementDate: day),
+            TransactionQuery(from: day, accountID: AccountID("a"), includePriorDeferred: false, cycleStatementDate: day),
+        ] {
+            _ = try await repository.page(query, cursor: nil, limit: 20)
+
+            let items = try queryItems(of: stub.requests.last)
+            #expect(items["include_prior_deferred"] == nil, "\(query)")
+            #expect(items["cycle_statement_date"] == nil, "\(query)")
+        }
+    }
+
     @Test("含上期延入:清單送 include_prior_deferred=1;多一筆 12/10 的上期延入款(未出帳、勾了延至下期)")
     func pageWithPriorDeferred() async throws {
         try stub.reply(status: 200, fixture: "transactions-cycle-current-with-prior-deferred.json")
