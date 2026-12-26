@@ -35,7 +35,14 @@ struct MainTabView: View {
                     .readableContentWidth()
             }
             Tab("帳戶", systemImage: "creditcard", value: .accounts) {
-                AccountsScreen(model: screens.accounts) { selection = $0 }
+                AccountsScreen(
+                    model: screens.accounts, showTab: { selection = $0 },
+                    showLedger: { request in
+                        // 寫法同 `OverviewScreen.openTransactions`:記帳頁以篩選重新載入,同時切過去。
+                        Task { await screens.transactions.show(request) }
+                        selection = .transactions
+                    }
+                )
                     .tint(.primary)
                     .readableContentWidth()
             }

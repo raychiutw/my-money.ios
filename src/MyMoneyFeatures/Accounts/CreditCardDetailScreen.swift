@@ -16,14 +16,18 @@ struct CreditCardDetailScreen: View {
     @State private var reconcile: ReconcilePreviewModel?
     @State private var isConfirmingDeletion = false
     @Environment(\.dismiss) private var dismiss
+    /// 「本期明細」的「前往記帳」:帶篩選切到記帳頁(#422)。
+    private let showLedger: @MainActor (LedgerFilterRequest) -> Void
 
-    init(model: CreditCardDetailModel) {
+    init(model: CreditCardDetailModel, showLedger: @escaping @MainActor (LedgerFilterRequest) -> Void = { _ in }) {
         _model = State(initialValue: model)
+        self.showLedger = showLedger
     }
 
     var body: some View {
         List {
             feesSection
+            cycleStatementSection
             settingsSection
             paymentAccountSection
         }
@@ -98,6 +102,25 @@ struct CreditCardDetailScreen: View {
             }
         }
         .monospacedDigit()
+    }
+
+    /// 「本期明細」(#422):push 結帳週期明細頁。
+    @ViewBuilder
+    private var cycleStatementSection: some View {
+        if model.canShowCycleStatement {
+            Section {
+                NavigationLink {
+                    if let cycle = model.makeCycleStatement(onOpenLedger: showLedger) {
+                        CreditCardCycleScreen(
+                            model: cycle, card: model.card, canEdit: model.canEdit, makeEditor: { model.makeEditor() }
+                        )
+                    }
+                } label: {
+                    ActionRowLabel(title: "本期明細", systemImage: "calendar")
+                }
+                .accessibilityIdentifier("cardDetail.cycleStatement")
+            }
+        }
     }
 
     private var settingsSection: some View {

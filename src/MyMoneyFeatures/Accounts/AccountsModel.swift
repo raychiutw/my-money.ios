@@ -297,7 +297,7 @@ public final class AccountsModel: Alerting {
     public func makeCardDetail(for card: CreditCard) -> CreditCardDetailModel {
         CreditCardDetailModel(
             card: card, bankAccounts: bankAccounts, loadedVersion: freshness.version, scope: scope, repository: repository,
-            permissions: permissions, context: context
+            transactions: transactions, permissions: permissions, context: context
         )
     }
 
