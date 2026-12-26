@@ -16,6 +16,7 @@ public final class CreditCardDetailModel: Alerting {
 
     @ObservationIgnored private let scope: AccountScope
     @ObservationIgnored private let repository: any AccountRepository
+    @ObservationIgnored private let transactions: (any TransactionRepository)?
     @ObservationIgnored private let context: SessionContext
     public var dataVersion: DataVersion { context.dataVersion }
     private var today: () -> CalendarDay { context.today }
@@ -34,9 +35,11 @@ public final class CreditCardDetailModel: Alerting {
         loadedVersion: Int?,
         scope: AccountScope,
         repository: any AccountRepository,
+        transactions: (any TransactionRepository)? = nil,
         permissions: PermissionsModel? = nil,
         context: SessionContext
     ) {
+        self.transactions = transactions
         self.card = card
         self.bankAccounts = bankAccounts
         self.scope = scope
@@ -60,6 +63,17 @@ public final class CreditCardDetailModel: Alerting {
         self.init(
             card: card, bankAccounts: bankAccounts, loadedVersion: loadedVersion, scope: scope, repository: repository,
             permissions: permissions, context: SessionContext(dataVersion: dataVersion, today: today)
+        )
+    }
+
+    /// 有收支明細來源才有「本期明細」入口。
+    public var canShowCycleStatement: Bool { transactions != nil }
+
+    /// 「本期明細」(#422):結帳週期檢視。「前往記帳」由畫面層傳入(帶篩選切到記帳 tab)。
+    public func makeCycleStatement(onOpenLedger: @escaping @MainActor (LedgerFilterRequest) -> Void) -> CreditCardCycleModel? {
+        guard let transactions else { return nil }
+        return CreditCardCycleModel(
+            card: card, isMasked: isMasked, repository: transactions, currentUser: nil, context: context, onOpenLedger: onOpenLedger
         )
     }
 
