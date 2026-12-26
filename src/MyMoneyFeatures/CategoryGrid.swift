@@ -41,7 +41,7 @@ struct CategoryGrid: View {
             .padding(.vertical, 4)
             // 選取(ADR-0009、#177):較粗的 CI 外框加淡底，右上角 CI 填色的勾勾徽章，字與圖示維持原色;沒選的是細外框。
             .foregroundStyle(Color.primary)
-            .background(isSelected ? Color.ciFill.opacity(0.14) : Color.clear, in: shape)
+            .background(isSelected ? Color.ciSelectionTint : Color.clear, in: shape)
             .overlay(
                 shape.strokeBorder(isSelected ? Color.ciFill : Color.secondary.opacity(0.3), lineWidth: isSelected ? 3 : 1)
             )
