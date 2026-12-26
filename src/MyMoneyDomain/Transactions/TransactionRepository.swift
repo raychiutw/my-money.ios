@@ -61,10 +61,15 @@ public struct TransactionQuery: Equatable, Sendable {
     public var type: TransactionType?
     /// 關鍵字:不分大小寫,後端比對備註、分類、帳戶名稱與記帳人名稱;空白(只有空白字元)當作沒有。
     public var keyword: String?
+    /// 含上期延入(上游 ADR 0051):併入上期延至本期的未出帳款;後端要求同時有帳戶與起日才生效。清單與區間統計都送。
+    public var includePriorDeferred: Bool
+    /// 歷史週期的結帳日(`cycle_statement_date`):併入該期實際出帳的延入款;`nil` 是進行中的週期。歷史週期的納入規則由後端負責。
+    public var cycleStatementDate: CalendarDay?
 
     public init(
         scope: ViewScope = .all, from: CalendarDay? = nil, to: CalendarDay? = nil, accountID: AccountID? = nil,
-        category: TransactionCategory? = nil, type: TransactionType? = nil, keyword: String? = nil
+        category: TransactionCategory? = nil, type: TransactionType? = nil, keyword: String? = nil,
+        includePriorDeferred: Bool = false, cycleStatementDate: CalendarDay? = nil
     ) {
         self.scope = scope
         self.from = from
@@ -73,6 +78,8 @@ public struct TransactionQuery: Equatable, Sendable {
         self.category = category
         self.type = type
         self.keyword = keyword
+        self.includePriorDeferred = includePriorDeferred
+        self.cycleStatementDate = cycleStatementDate
     }
 }
 

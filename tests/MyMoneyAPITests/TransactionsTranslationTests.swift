@@ -141,6 +141,82 @@ struct TransactionsTranslationTests {
         #expect(summary.byDay.first == RangeSummary.Day(date: CalendarDay(year: 2026, month: 10, day: 17), income: Money(600), expense: Money(1100)))
     }
 
+    // MARK: 含上期延入(上游 ADR 0051、#426;2026-12-26 從 prod 錄的)
+
+    private let cardID = AccountID("70b75089-3652-40a3-8c47-c23d04aab28c")
+    private var cycleQuery: TransactionQuery {
+        TransactionQuery(
+            scope: .all, from: CalendarDay(year: 2026, month: 12, day: 16), to: CalendarDay(year: 2027, month: 1, day: 15),
+            accountID: cardID
+        )
+    }
+
+    @Test("沒有含上期延入:清單不送 include_prior_deferred 與 cycle_statement_date,只有本期兩筆")
+    func plainCycleOmitsPriorDeferredParameters() async throws {
+        try stub.reply(status: 200, fixture: "transactions-cycle-current-plain.json")
+
+        let page = try await repository.page(cycleQuery, cursor: nil, limit: 20)
+
+        let items = try queryItems(of: stub.requests.first)
+        #expect(items["include_prior_deferred"] == nil)
+        #expect(items["cycle_statement_date"] == nil)
+        #expect(page.transactions.count == 2)
+    }
+
+    @Test("含上期延入:清單送 include_prior_deferred=1;多一筆 12/10 的上期延入款(未出帳、勾了延至下期)")
+    func pageWithPriorDeferred() async throws {
+        try stub.reply(status: 200, fixture: "transactions-cycle-current-with-prior-deferred.json")
+        var query = cycleQuery
+        query.includePriorDeferred = true
+
+        let page = try await repository.page(query, cursor: nil, limit: 20)
+
+        let items = try queryItems(of: stub.requests.first)
+        #expect(items["include_prior_deferred"] == "1")
+        #expect(items["account_id"] == cardID.rawValue)
+        #expect(items["from"] == "2026-12-16")
+        #expect(items["cycle_statement_date"] == nil)
+        #expect(page.transactions.count == 3)
+        let carried = try #require(page.transactions.first { $0.date == CalendarDay(year: 2026, month: 12, day: 10) })
+        #expect(carried.amount == Money(300))
+        #expect(carried.billing == .deferred)
+    }
+
+    @Test("含上期延入:區間統計同樣送 include_prior_deferred=1,支出 700→1000、筆數 2→3 原樣取後端的值")
+    func rangeSummaryWithPriorDeferred() async throws {
+        try stub.reply(status: 200, fixture: "transactions-summary-range-plain.json")
+        let plain = try await repository.rangeSummary(cycleQuery)
+        #expect(try queryItems(of: stub.requests.last)["include_prior_deferred"] == nil)
+        #expect(plain.totalExpense == Money(700))
+        #expect(plain.count == 2)
+
+        try stub.reply(status: 200, fixture: "transactions-summary-range-with-prior-deferred.json")
+        var query = cycleQuery
+        query.includePriorDeferred = true
+        let summary = try await repository.rangeSummary(query)
+
+        #expect(try queryItems(of: stub.requests.last)["include_prior_deferred"] == "1")
+        #expect(summary.totalExpense == Money(1000))
+        #expect(summary.count == 3)
+    }
+
+    @Test("歷史週期:帶 cycle_statement_date(結帳日),清單與區間統計都送;沒有結帳日就不送(沒有 prod fixture,只驗證參數)")
+    func cycleStatementDateIsSentToBoth() async throws {
+        var query = cycleQuery
+        query.includePriorDeferred = true
+        query.cycleStatementDate = CalendarDay(year: 2026, month: 12, day: 15)
+        try stub.reply(status: 200, fixture: "transactions-cycle-current-with-prior-deferred.json")
+        _ = try await repository.page(query, cursor: nil, limit: 20)
+        try stub.reply(status: 200, fixture: "transactions-summary-range-with-prior-deferred.json")
+        _ = try await repository.rangeSummary(query)
+
+        for request in stub.requests {
+            let items = try queryItems(of: request)
+            #expect(items["include_prior_deferred"] == "1")
+            #expect(items["cycle_statement_date"] == "2026-12-15")
+        }
+    }
+
     /// 上游 `b06d17c`(ADR 0035,#163)起:收支多 `updated_at`(UTC;新建與歷史資料是 null,PUT 時寫入)。
     /// 錄自 prod 的回應都是 null(測試帳號的資料沒改過);有值的情況是把真實 fixture 的第一筆改成有值。
     @Test("updated_at:null 解成 nil;有值解成時間(修改時間,#326)")

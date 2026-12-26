@@ -163,6 +163,10 @@ struct TransactionsScreen: View {
                     select: { month in Task { await model.selectMonth(month) } }
                 )
                 .clearListRow()
+                if model.includesPriorDeferred {
+                    PriorDeferredTag(model: model)
+                        .clearListRow()
+                }
             }
             .compactSectionSpacing()
             switch model.phase {
@@ -320,6 +324,37 @@ struct TransactionsScreen: View {
             }
             .tint(.primary)
         }
+    }
+}
+
+/// 篩選列的「含上期延入」標籤(#426):整個標籤是關閉按鈕,點了回到一般日期篩選。
+/// 文字不限行數、不截斷(AX5 會換行);VoiceOver 念「關閉含上期延入」加提示,✕ 只是裝飾。
+private struct PriorDeferredTag: View {
+    let model: TransactionsModel
+
+    var body: some View {
+        Button {
+            Task { await model.dismissPriorDeferred() }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(model.priorDeferredTagTitle)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "xmark.circle.fill")
+                    .imageScale(.small)
+                    .accessibilityHidden(true)
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.tint.opacity(0.15), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(model.priorDeferredDismissLabel)
+        .accessibilityHint(model.priorDeferredDismissHint)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("transactions.priorDeferredTag")
     }
 }
 

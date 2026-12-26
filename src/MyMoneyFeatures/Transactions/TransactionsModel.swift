@@ -181,9 +181,45 @@ public final class TransactionsModel: Alerting {
         await load()
     }
 
+    /// 外部帶入篩選(給信用卡本期明細「前往記帳」用,#422):該帳戶、起訖日,可含上期延入與結帳日;視角、類型、分類、關鍵字回到預設。
+    /// 清單與區間統計都由後端依這組條件回答(上游 ADR 0051),客戶端不重算。
+    public func show(_ request: LedgerFilterRequest) async {
+        var next = Filter(from: request.from, to: request.to)
+        next.account = request.account
+        next.includePriorDeferred = request.includePriorDeferred
+        next.cycleStatementDate = request.includePriorDeferred ? request.cycleStatementDate : nil
+        filter = next
+        filterDraft = next
+        keyword = ""
+        await load()
+    }
+
+    /// 目前套用了「含上期延入」:篩選列顯示可關閉的標籤。
+    public var includesPriorDeferred: Bool { filter.includePriorDeferred }
+
+    /// 標籤文字與 VoiceOver:標籤本身是關閉按鈕,念「關閉含上期延入」,提示說明關閉後的結果。
+    public let priorDeferredTagTitle = "含上期延入"
+    public let priorDeferredDismissLabel = "關閉含上期延入"
+    public let priorDeferredDismissHint = "回到一般日期篩選"
+
+    /// 關閉「含上期延入」標籤:帳戶與起訖日不變,回到一般日期篩選並重新查詢。沒有標籤時什麼都不做。
+    public func dismissPriorDeferred() async {
+        guard filter.includePriorDeferred else { return }
+        filter.includePriorDeferred = false
+        filter.cycleStatementDate = nil
+        filterDraft.includePriorDeferred = false
+        filterDraft.cycleStatementDate = nil
+        await load()
+    }
+
     /// 按「完成」:套用草稿。任何一項篩選改了才重新查詢(從第一頁重來),而且只查詢一次。
     public func applyFilter() async {
         isEditingFilter = false
+        // 含上期延入只對「帳戶加起日」那一個週期有意義:帳戶或起訖日改了就不再是那個週期,標籤一併清掉。
+        if filterDraft.account != filter.account || filterDraft.from != filter.from || filterDraft.to != filter.to {
+            filterDraft.includePriorDeferred = false
+            filterDraft.cycleStatementDate = nil
+        }
         let needsQuery = filterDraft != filter
         filter = filterDraft
         if needsQuery {
@@ -196,6 +232,8 @@ public final class TransactionsModel: Alerting {
         let now = today()
         filterDraft.from = now.firstOfMonth
         filterDraft.to = now
+        filterDraft.includePriorDeferred = false
+        filterDraft.cycleStatementDate = nil
     }
 
     /// 按「取消」:丟掉草稿，篩選不變，也不查詢。往下滑關掉 sheet 也一樣。
@@ -253,6 +291,9 @@ public final class TransactionsModel: Alerting {
         var next = filter
         next.from = whole.from
         next.to = whole.to
+        // 換月份就不是帶入的那個週期了。
+        next.includePriorDeferred = false
+        next.cycleStatementDate = nil
         filter = next
         await load()
     }
@@ -283,6 +324,9 @@ public final class TransactionsModel: Alerting {
         }
         if let category = filter.category {
             parts.append(category.name)
+        }
+        if filter.includePriorDeferred {
+            parts.append(priorDeferredTagTitle)
         }
         return parts.joined(separator: "・")
     }
@@ -329,7 +373,8 @@ public final class TransactionsModel: Alerting {
         return TransactionQuery(
             scope: filter.scope, from: filter.from, to: filter.to, accountID: filter.account?.id, category: filter.category,
             type: { switch filter.type { case .all: nil; case .expense: .expense; case .income: .income } }(),
-            keyword: word.isEmpty ? nil : word
+            keyword: word.isEmpty ? nil : word,
+            includePriorDeferred: filter.includePriorDeferred, cycleStatementDate: filter.cycleStatementDate
         )
     }
 
@@ -496,6 +541,12 @@ extension TransactionsModel {
         /// 帳戶篩選(上游 ADR 0019，送到後端查詢);`nil` 是全部帳戶。
         public var account: AccountChoice?
 
+        /// 含上期延入(上游 ADR 0051):外部帶入,篩選 sheet 不提供;後端要求同時有帳戶與起日。
+        public var includePriorDeferred = false
+
+        /// 歷史週期的結帳日;進行中的週期是 `nil`。
+        public var cycleStatementDate: CalendarDay?
+
         init(from: CalendarDay, to: CalendarDay) {
             self.from = from
             self.to = to
@@ -514,6 +565,28 @@ extension TransactionsModel {
             }
         }
 
+    }
+}
+
+/// 外部帶入記帳頁的篩選(#426;信用卡本期明細「前往記帳」用 `TransactionsModel.show(_:)`):
+/// 一個帳戶的一段日期,可含上期延入與歷史週期的結帳日。其他篩選回到預設。
+public struct LedgerFilterRequest: Equatable, Sendable {
+    public let account: AccountChoice
+    public let from: CalendarDay
+    public let to: CalendarDay
+    public let includePriorDeferred: Bool
+    /// 歷史週期的結帳日;進行中的週期不帶。只有含上期延入時才有作用。
+    public let cycleStatementDate: CalendarDay?
+
+    public init(
+        account: AccountChoice, from: CalendarDay, to: CalendarDay,
+        includePriorDeferred: Bool = false, cycleStatementDate: CalendarDay? = nil
+    ) {
+        self.account = account
+        self.from = from
+        self.to = to
+        self.includePriorDeferred = includePriorDeferred
+        self.cycleStatementDate = cycleStatementDate
     }
 }
 
