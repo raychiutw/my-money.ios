@@ -374,12 +374,16 @@ public final class AccountsModel: Alerting {
             memory.record(count: bankAccounts.count, for: "bank.\(scope)")
             memory.record(count: creditCards.count, for: "card.\(scope)")
             // 帳戶先顯示,不等待報銷總額(打的是代墊端點,比帳戶慢);回來再補橫幅。
+            // 標記必須現在就寫:橫幅依標記(載入的範圍)判斷,而且不該因為報銷總額還沒回來就再開一次載入。
+            freshness.markLoaded(key)
             phase = .loaded
             let loadedPendingAdvances = await pendingAdvances
-            guard !Task.isCancelled, scope == self.scope else { return }
+            guard !Task.isCancelled, scope == self.scope else {
+                // 報銷總額沒載完就被取消(例如切走 tab):讓下次回到畫面補抓。
+                freshness.invalidate(ifLoaded: key)
+                return
+            }
             pendingAdvanceTotal = loadedPendingAdvances
-            // 報銷總額套用完才算載入完成:中途被取消時,下次回到畫面還會補抓。
-            freshness.markLoaded(key)
             await permissions?.loadIfNeeded()
         } catch {
             // 被取消的載入(換了範圍)不是載入失敗;下一次載入會更新畫面。
