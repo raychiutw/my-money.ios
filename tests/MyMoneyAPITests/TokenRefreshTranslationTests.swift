@@ -182,4 +182,32 @@ struct TokenRefreshTranslationTests {
         #expect(session.expirationCount == 0)
         #expect(session.tokens == Self.restored)
     }
+
+    @Test("refresh 逾時(URLError.timedOut):不登出,保留更新權杖,不通知 app、不動 session(#423)")
+    func timeoutDoesNotSignOut() async throws {
+        try stub.reply(status: 200, fixture: "bot-bindings-delete.json")
+        stub.routeFailure("/oauth/token", .timedOut)
+        let session = FakeSessionProvider(tokens: Self.restored)
+
+        let error = await #expect(throws: URLError.self) {
+            try await client(session).send("DELETE", Self.protectedPath)
+        }
+        #expect(error?.code == .timedOut)
+        #expect(session.expirationCount == 0)
+        #expect(session.tokens == Self.restored)
+        #expect(stub.requests(to: Self.protectedPath).isEmpty)
+    }
+
+    @Test("refresh 回 503 且 body 是 OAuth 錯誤(server_error):不登出,保留更新權杖(#423)")
+    func oauthServerErrorDoesNotSignOut() async throws {
+        try stub.reply(status: 200, fixture: "bot-bindings-delete.json")
+        stub.reply(status: 503, json: Data(#"{"error":"server_error","error_description":"暫時無法服務"}"#.utf8))
+        let session = FakeSessionProvider(tokens: Self.restored)
+
+        await #expect(throws: RepositoryError.rejected("暫時無法服務")) {
+            try await client(session).send("DELETE", Self.protectedPath)
+        }
+        #expect(session.expirationCount == 0)
+        #expect(session.tokens == Self.restored)
+    }
 }
