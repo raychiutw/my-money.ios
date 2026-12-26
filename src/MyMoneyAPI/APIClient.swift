@@ -21,6 +21,8 @@ public struct APIClient: Sendable {
     private let dpopKeys: (any DPoPKeyStore)?
     /// 伺服器時間減本機時間(秒):proof 的 `iat` 用伺服器的時間,手機時間不準也不會被拒。複製出去的共用同一個。
     private let clockOffset = ClockOffset()
+    /// 收到 `Server-Timing` 時的記錄 sink;`nil` 不記錄。
+    let serverTimingSink: ServerTimingSink?
 
     /// - Parameter deviceModel: `UIDevice.current.model`(iPhone／iPad),放進 User-Agent。
     public init(
@@ -28,8 +30,10 @@ public struct APIClient: Sendable {
         urlSession: URLSession = .shared,
         session: any SessionProvider,
         deviceModel: String = "iPhone",
-        dpopKeys: (any DPoPKeyStore)? = nil
+        dpopKeys: (any DPoPKeyStore)? = nil,
+        serverTimingSink: ServerTimingSink? = APIClient.defaultServerTimingSink
     ) {
+        self.serverTimingSink = serverTimingSink
         self.baseURL = baseURL
         self.urlSession = urlSession
         self.session = session
@@ -128,6 +132,7 @@ public struct APIClient: Sendable {
             request.setValue(proof, forHTTPHeaderField: "DPoP")
         }
         let (data, response) = try await urlSession.data(for: request)
+        noteServerTiming(response, path: path)
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
         if statusCode == 401 {
             // invalid_token:refresh 後重送一次;重送仍 401 才登出(handleUnauthorized)。
@@ -196,6 +201,7 @@ public struct APIClient: Sendable {
         request.setValue(proof, forHTTPHeaderField: "DPoP")
         request.httpBody = Data(form.map { "\(Self.formEncode($0))=\(Self.formEncode($1))" }.joined(separator: "&").utf8)
         let (data, response) = try await urlSession.data(for: request)
+        noteServerTiming(response, path: path)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if !resigned, proof != nil, !(200..<300).contains(status),
            (try? JSONDecoder().decode(OAuthErrorResponse.self, from: data))?.error == "invalid_dpop_proof" {

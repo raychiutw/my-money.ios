@@ -13,6 +13,8 @@ final class HTTPStub: Sendable {
         var headers: [String: String] = [:]
         /// 延遲多久才回應(讓並行的請求真的重疊)。
         var delay: TimeInterval = 0
+        /// 不回應、直接以這個 `URLError` 失敗(例如逾時)。
+        var failure: URLError.Code?
     }
 
     let baseURL: URL
@@ -46,6 +48,11 @@ final class HTTPStub: Sendable {
         state.withLock { $0.routes[path] = built }
     }
 
+    /// 這個路徑的請求一律以指定的 `URLError` 失敗(例如 `.timedOut`)。
+    func routeFailure(_ path: String, _ code: URLError.Code) {
+        state.withLock { $0.routes[path] = [Reply(status: 0, contentType: "", body: Data(), failure: code)] }
+    }
+
     /// 這個路徑的第一個回應另外加上標頭(例如 prod 錄不到固定值的 `Date`)。
     func setHeaders(_ headers: [String: String], forFirstReplyOf path: String) {
         state.withLock { state in
@@ -75,6 +82,13 @@ final class HTTPStub: Sendable {
     /// 到目前為止收到的請求(body 已從 stream 讀回 `httpBody`)。
     var requests: [URLRequest] {
         state.withLock { $0.requests }
+    }
+
+    fileprivate func failure(for request: URLRequest) -> URLError.Code? {
+        state.withLock { state in
+            guard let path = request.url?.path() else { return nil }
+            return state.routes[path]?.first??.failure
+        }
     }
 
     fileprivate func handle(_ request: URLRequest) -> Reply? {
@@ -114,6 +128,7 @@ private final class StubURLProtocol: URLProtocol {
         guard
             let stub = Self.stubs.withLock({ $0[host] }),
             let reply = stub.handle(received),
+            reply.failure == nil,
             let url = request.url,
             let response = HTTPURLResponse(
                 url: url,
@@ -122,7 +137,8 @@ private final class StubURLProtocol: URLProtocol {
                 headerFields: reply.headers.merging(["Content-Type": reply.contentType]) { _, type in type }
             )
         else {
-            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            let code = Self.stubs.withLock { $0[host] }?.failure(for: request) ?? .cannotConnectToHost
+            client?.urlProtocol(self, didFailWithError: URLError(code))
             return
         }
         guard reply.delay > 0 else {
