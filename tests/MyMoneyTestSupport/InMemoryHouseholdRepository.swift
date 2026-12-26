@@ -31,7 +31,20 @@ public actor InMemoryHouseholdRepository: HouseholdRepository {
     /// 標記已額外處理送出過的內容(目標成員與明細),依順序。
     public private(set) var markedSettled: [(memberID: UserID, ids: [TransactionID])] = []
 
-    public init(household: Household?, advances: [HouseholdAdvance] = [], gate: Gate? = nil, loadDelay: Duration? = nil) {
+    /// 模擬後端的分頁(上游 ADR 0051):已結清與報銷單每批幾筆;`nil` 是全量一次回(舊行為)。呼叫端帶了 `historyLimit` 時以呼叫端為準。
+    private let historyPageSize: Int?
+    /// 取第二批起(位移大於 0)是否失敗:測「載入更多」失敗可重試。
+    private var failsLaterHistoryPages = false
+    /// 每次 `advances` 收到的位移,依順序。
+    public private(set) var requestedHistoryOffsets: [Int] = []
+
+    public func setFailsLaterHistoryPages(_ fails: Bool) { failsLaterHistoryPages = fails }
+
+    public init(
+        household: Household?, advances: [HouseholdAdvance] = [], gate: Gate? = nil, loadDelay: Duration? = nil,
+        historyPageSize: Int? = nil
+    ) {
+        self.historyPageSize = historyPageSize
         stored = household
         storedAdvances = advances
         self.gate = gate
@@ -117,10 +130,14 @@ public actor InMemoryHouseholdRepository: HouseholdRepository {
     /// 取過幾次代墊統計(帳戶頁的待報銷橫幅只在公帳範圍才取)。
     public private(set) var advancesCallCount = 0
 
-    public func advances() async throws -> [HouseholdAdvance] {
+    public func advances(historyOffset: Int, historyLimit: Int?) async throws -> [HouseholdAdvance] {
         advancesCallCount += 1
+        requestedHistoryOffsets.append(historyOffset)
         if let failure { throw failure }
-        return stored == nil ? [] : storedAdvances
+        if failsLaterHistoryPages, historyOffset > 0 { throw RepositoryError.rejected("載入失敗") }
+        guard stored != nil else { return [] }
+        guard let size = historyLimit ?? historyPageSize else { return storedAdvances }
+        return storedAdvances.map { $0.historyPage(offset: historyOffset, size: size) }
     }
 
     private static func net(_ items: [AdvanceItem]) -> Money { items.reduce(.zero) { $0 + $1.signedAmount } }
@@ -263,7 +280,8 @@ public actor InMemoryHouseholdRepository: HouseholdRepository {
     /// 「我們家」:小明(就是登入的範例帳號)和小美;`myRole` 是小明的角色(預設家庭管理員)，小美是另一個角色，
     /// 名冊跟 `myRole` 一致。
     public static func sample(
-        myRole: HouseholdRole = .admin, advances: [HouseholdAdvance] = [], gate: Gate? = nil, loadDelay: Duration? = nil
+        myRole: HouseholdRole = .admin, advances: [HouseholdAdvance] = [], gate: Gate? = nil, loadDelay: Duration? = nil,
+        historyPageSize: Int? = nil
     ) -> InMemoryHouseholdRepository {
         let joined = Date(timeIntervalSince1970: 1_790_000_000)
         return InMemoryHouseholdRepository(household: Household(name: "我們家", myRole: myRole, members: [
@@ -272,7 +290,7 @@ public actor InMemoryHouseholdRepository: HouseholdRepository {
                 userID: UserID("sample-mei"), name: "小美", email: "mei@example.com", role: myRole == .admin ? .member : .admin,
                 joinedAt: joined.addingTimeInterval(86_400)
             ),
-        ]), advances: advances, gate: gate, loadDelay: loadDelay)
+        ]), advances: advances, gate: gate, loadDelay: loadDelay, historyPageSize: historyPageSize)
     }
 
     public func current() async throws -> Household? {
@@ -329,5 +347,20 @@ public actor InMemoryHouseholdRepository: HouseholdRepository {
     private static func me(role: HouseholdRole, joinedAt: Date) -> HouseholdMember {
         let user = InMemoryAuthRepository.Member.sample.user
         return HouseholdMember(userID: user.id, name: user.name, email: user.email, role: role, joinedAt: joinedAt)
+    }
+}
+
+extension HouseholdAdvance {
+    /// 後端的分頁回應:已結清與報銷單各取同一段位移、筆數;總數與是否還有更多依全量算。
+    fileprivate func historyPage(offset: Int, size: Int) -> HouseholdAdvance {
+        HouseholdAdvance(
+            memberID: memberID, memberName: memberName, totalAdvanced: totalAdvanced, totalReimbursed: totalReimbursed,
+            pendingReimbursement: pendingReimbursement, advanceItems: advanceItems,
+            reimbursementItems: Array(reimbursementItems.dropFirst(offset).prefix(size)), receivingAccounts: receivingAccounts,
+            settledItems: Array(settledItems.dropFirst(offset).prefix(size)), linkedReimbursed: linkedReimbursed,
+            unlinkedReimbursed: unlinkedReimbursed, settledTotal: settledItems.count,
+            settledHasMore: offset + size < settledItems.count, reimbursementTotal: reimbursementItems.count,
+            reimbursementHasMore: offset + size < reimbursementItems.count
+        )
     }
 }

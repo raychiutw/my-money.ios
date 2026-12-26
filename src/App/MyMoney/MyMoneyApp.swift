@@ -161,7 +161,9 @@ struct MyMoneyApp: App {
             let household = arguments.contains("-uiTestingJoinedHousehold") || arguments.contains("-uiTestingMemberRole")
                 ? InMemoryHouseholdRepository.sample(
                     myRole: arguments.contains("-uiTestingMemberRole") ? .member : .admin, advances: advances,
-                    loadDelay: holdsHousehold ? hold : nil
+                    loadDelay: holdsHousehold ? hold : nil,
+                    // `-uiTestingAdvanceHistoryPaging`:已結清與報銷單每批 1 筆(上游 ADR 0051 的「載入更多」)。
+                    historyPageSize: arguments.contains("-uiTestingAdvanceHistoryPaging") ? 1 : nil
                 )
                 : InMemoryHouseholdRepository(household: nil, advances: advances, loadDelay: holdsHousehold ? hold : nil)
             // `-uiTestingHoldScreens`:記帳、統計、預測、週期收支、儲蓄目標的查詢各先等 30 秒(核對骨架屏,#204)。
