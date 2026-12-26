@@ -6,6 +6,11 @@ public actor InMemoryForecastRepository: ForecastRepository {
     /// UI 測試的骨架屏要停留夠久(#204 核對):主要的讀取先等這麼久。每次查詢各自 sleep,不用 `Gate`(它的取消會放行所有等待者)。
     private var loadDelay: Duration?
 
+    /// 讓預測查詢停在 `gate` 直到放行(觀察總覽的次要區塊還沒回來時，核心區塊是否已經顯示)。
+    public func holdLoading(with gate: Gate) {
+        self.gate = gate
+    }
+
     public func setLoadDelay(_ delay: Duration?) {
         loadDelay = delay
     }
@@ -14,7 +19,7 @@ public actor InMemoryForecastRepository: ForecastRepository {
     /// 依「已繳的事件」重算預測(後端的行為:已繳事件不計入逐日餘額、最低餘額與透支風險);沒有就原樣回傳。
     private let rebuild: (@Sendable (ViewScope, Set<String>) -> CashFlowForecast)?
     private let check: @Sendable (Money, ViewScope) -> PurchaseCheck
-    private let gate: Gate?
+    private var gate: Gate?
     private var failure: RepositoryError?
 
     public private(set) var checkedAmounts: [Money] = []

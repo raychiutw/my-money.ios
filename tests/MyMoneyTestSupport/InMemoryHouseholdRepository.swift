@@ -130,7 +130,15 @@ public actor InMemoryHouseholdRepository: HouseholdRepository {
     /// 取過幾次代墊統計(帳戶頁的待報銷橫幅只在公帳範圍才取)。
     public private(set) var advancesCallCount = 0
 
+    /// 讓代墊查詢停在 `gate` 直到放行(觀察帳戶頁的次要資料還沒回來時，帳戶是否已經顯示)。
+    public func holdAdvances(with gate: Gate) {
+        advancesGate = gate
+    }
+
+    private var advancesGate: Gate?
+
     public func advances(historyOffset: Int, historyLimit: Int?) async throws -> [HouseholdAdvance] {
+        await advancesGate?.pass()
         advancesCallCount += 1
         requestedHistoryOffsets.append(historyOffset)
         if let failure { throw failure }

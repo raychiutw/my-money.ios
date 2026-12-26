@@ -363,7 +363,6 @@ public final class AccountsModel: Alerting {
             async let summary = repository.balanceSummary(scope: scope)
             async let pendingAdvances = fetchPendingAdvanceTotal(for: scope)
             let (loadedAccounts, loadedSummary) = try await (accounts, summary)
-            let loadedPendingAdvances = await pendingAdvances
             // 被取消(換了範圍)或已經過期的結果不套用。
             guard !Task.isCancelled, scope == self.scope else { return }
             cashWallets = loadedAccounts.compactMap { if case .cash(let wallet) = $0 { wallet } else { nil } }
@@ -374,9 +373,13 @@ public final class AccountsModel: Alerting {
             memory.record(count: cashWallets.count, for: "cash.\(scope)")
             memory.record(count: bankAccounts.count, for: "bank.\(scope)")
             memory.record(count: creditCards.count, for: "card.\(scope)")
-            pendingAdvanceTotal = loadedPendingAdvances
-            freshness.markLoaded(key)
+            // 帳戶先顯示,不等待報銷總額(打的是代墊端點,比帳戶慢);回來再補橫幅。
             phase = .loaded
+            let loadedPendingAdvances = await pendingAdvances
+            guard !Task.isCancelled, scope == self.scope else { return }
+            pendingAdvanceTotal = loadedPendingAdvances
+            // 報銷總額套用完才算載入完成:中途被取消時,下次回到畫面還會補抓。
+            freshness.markLoaded(key)
             await permissions?.loadIfNeeded()
         } catch {
             // 被取消的載入(換了範圍)不是載入失敗;下一次載入會更新畫面。
