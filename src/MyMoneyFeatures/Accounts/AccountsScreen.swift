@@ -10,6 +10,8 @@ struct AccountsScreen: View {
     @Bindable var model: AccountsModel
     /// 切到別的 tab(待報銷橫幅的「前往家庭」)。
     var showTab: (AppTab) -> Void = { _ in }
+    /// 信用卡「本期明細」的「前往記帳」:帶篩選切到記帳頁(#422)。
+    var showLedger: @MainActor (LedgerFilterRequest) -> Void = { _ in }
     @State private var editor: EditorSheet?
     @State private var skeletonWidth: Double?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -54,7 +56,7 @@ struct AccountsScreen: View {
                 // 詳細頁的 model 由這裡(路由)建立，跟帳戶頁同一個帳戶檢視範圍。
                 .navigationDestination(for: Account.self) { account in
                     if case .creditCard(let card) = account {
-                        CreditCardDetailScreen(model: model.makeCardDetail(for: card))
+                        CreditCardDetailScreen(model: model.makeCardDetail(for: card), showLedger: showLedger)
                     } else {
                         AccountDetailScreen(
                             model: model.makeAccountDetail(for: account) {

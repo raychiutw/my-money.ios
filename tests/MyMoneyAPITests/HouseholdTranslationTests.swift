@@ -441,4 +441,79 @@ struct HouseholdTranslationTests {
             try await repository.markAdvancesSettled(for: me, ids: [])
         }
     }
+
+    // MARK: 已結清與報銷單分頁(上游 ADR 0051、#425)
+
+    @Test("不帶分頁參數:全部回來,兩個旗標都是 false,總筆數是後端的值")
+    func historyWithoutPagingHasNoMore() async throws {
+        try stub.reply(status: 200, fixture: "households-advances-history-all.json")
+
+        let mine = try #require(try await repository.advances().first)
+
+        #expect(mine.settledItems.count == 3)
+        #expect(mine.settledTotal == 3)
+        #expect(!mine.settledHasMore)
+        #expect(mine.reimbursementItems.count == 6)
+        #expect(mine.reimbursementTotal == 6)
+        #expect(!mine.reimbursementHasMore)
+        #expect(stub.requests(to: "/households/advances").last?.url?.query == nil, "第一批不帶分頁參數，用後端預設")
+    }
+
+    @Test("第一批:兩個清單各 1 筆,兩個旗標 true;待報銷維持全量")
+    func firstPageHasMore() async throws {
+        try stub.reply(status: 200, fixture: "households-advances-history-page1.json")
+
+        let mine = try #require(try await repository.advances(historyOffset: 0, historyLimit: 1).first)
+
+        #expect(mine.settledItems.count == 1)
+        #expect(mine.settledHasMore)
+        #expect(mine.reimbursementItems.count == 1)
+        #expect(mine.reimbursementHasMore)
+        #expect(mine.settledTotal == 3)
+        #expect(mine.reimbursementTotal == 6)
+        #expect(mine.advanceItems.count == 1)
+    }
+
+    @Test("兩個旗標各自獨立:已結清到底,報銷單還有")
+    func flagsAreIndependent() async throws {
+        try stub.reply(status: 200, fixture: "households-advances-history-last.json")
+
+        let mine = try #require(try await repository.advances(historyOffset: 2, historyLimit: 1).first)
+
+        #expect(!mine.settledHasMore)
+        #expect(mine.reimbursementHasMore)
+    }
+
+    @Test("位移與筆數帶成 history_offset、history_limit;兩個清單共用同一組")
+    func sendsHistoryQuery() async throws {
+        try stub.reply(status: 200, fixture: "households-advances-history-page2.json")
+
+        _ = try await repository.advances(historyOffset: 1, historyLimit: 1)
+        _ = try await repository.advances(historyOffset: 7, historyLimit: nil)
+
+        let queries = stub.requests(to: "/households/advances").compactMap { $0.url?.query }
+        #expect(queries == ["history_limit=1&history_offset=1", "history_offset=7"])
+    }
+
+    @Test("下一批接在後面不重複:第一批加第二批加最後一批 = 不分頁的全量")
+    func pagesAppendToTheFullList() async throws {
+        try stub.reply(status: 200, fixture: "households-advances-history-page1.json")
+        var mine = try #require(try await repository.advances(historyOffset: 0, historyLimit: 1).first)
+        try stub.reply(status: 200, fixture: "households-advances-history-page2.json")
+        let second = try #require(try await repository.advances(historyOffset: 1, historyLimit: 1).first)
+        mine = mine.appendingHistory(.settled, from: second).appendingHistory(.reimbursement, from: second)
+        try stub.reply(status: 200, fixture: "households-advances-history-last.json")
+        let third = try #require(try await repository.advances(historyOffset: 2, historyLimit: 1).first)
+        mine = mine.appendingHistory(.settled, from: third).appendingHistory(.reimbursement, from: third)
+        // 重複取同一批不會重複接。
+        mine = mine.appendingHistory(.settled, from: third)
+
+        try stub.reply(status: 200, fixture: "households-advances-history-all.json")
+        let all = try #require(try await repository.advances().first)
+
+        #expect(mine.settledItems.map(\.id) == all.settledItems.map(\.id))
+        #expect(!mine.settledHasMore)
+        #expect(mine.reimbursementItems.map(\.id) == Array(all.reimbursementItems.map(\.id).prefix(3)))
+        #expect(mine.reimbursementHasMore)
+    }
 }

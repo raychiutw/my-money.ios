@@ -277,10 +277,72 @@ public final class HouseholdModel {
         household?.myRole == .admin && member.role == .member
     }
 
+    /// 某位成員某個歷史清單「載入更多」的狀態(上游 ADR 0051)。
+    public enum HistoryLoadState: Equatable, Sendable {
+        case idle
+        case loading
+        /// 載入失敗:已顯示的資料原封不動，按「重試」再取同一批。
+        case failed(String)
+    }
+
+    private struct HistoryKey: Hashable {
+        let memberID: UserID
+        let list: AdvanceHistoryList
+    }
+
+    @ObservationIgnored private var historyStates: [HistoryKey: HistoryLoadState] = [:]
+    /// 觀察用:`historyStates` 變動時畫面要更新。
+    private var historyRevision = 0
+    /// 重新載入(第一批)會讓還在飛的「載入更多」作廢,舊的結果不能接到新的第一批後面。
+    @ObservationIgnored private var historyGeneration = 0
+
+    public func historyLoadState(_ list: AdvanceHistoryList, of memberID: UserID) -> HistoryLoadState {
+        _ = historyRevision
+        return historyStates[HistoryKey(memberID: memberID, list: list)] ?? .idle
+    }
+
+    private func setHistoryState(_ state: HistoryLoadState, _ key: HistoryKey) {
+        historyStates[key] = state
+        historyRevision += 1
+    }
+
+    /// 後端說這個清單還有更多時才出現「載入更多」(只看後端的旗標，不在客戶端推算)。
+    public func canLoadMoreHistory(_ list: AdvanceHistoryList, of advance: HouseholdAdvance) -> Bool {
+        switch list {
+        case .settled: advance.settledHasMore
+        case .reimbursement: advance.reimbursementHasMore
+        }
+    }
+
+    /// 載入這個清單的下一批(已結清與報銷單共用位移參數，所以用該清單已載入的筆數當位移)，接在後面;失敗不清掉已顯示的資料，可重試。
+    public func loadMoreHistory(_ list: AdvanceHistoryList, of memberID: UserID) async {
+        let key = HistoryKey(memberID: memberID, list: list)
+        guard let current = advance(of: memberID), canLoadMoreHistory(list, of: current), historyLoadState(list, of: memberID) != .loading else { return }
+        let offset = list == .settled ? current.settledItems.count : current.reimbursementItems.count
+        let generation = historyGeneration
+        setHistoryState(.loading, key)
+        do {
+            let page = try await repository.advances(historyOffset: offset, historyLimit: nil)
+            guard generation == historyGeneration else { return }
+            guard let fetched = page.first(where: { $0.memberID == memberID }), let index = advances.firstIndex(where: { $0.memberID == memberID }) else {
+                setHistoryState(.idle, key)
+                return
+            }
+            advances[index] = advances[index].appendingHistory(list, from: fetched)
+            setHistoryState(.idle, key)
+        } catch {
+            guard generation == historyGeneration else { return }
+            setHistoryState(.failed(error.localizedDescription), key)
+        }
+    }
+
     public func load() async {
         do {
             household = try await repository.current()
             permissions?.update(role: household?.myRole)
+            historyGeneration += 1
+            historyStates = [:]
+            historyRevision += 1
             advances = household == nil ? [] : try await repository.advances()
             // 本月各成員的公帳代墊是額外的資料來源:取不到不能讓家庭頁失敗。
             shares = household == nil ? [] : await fetchShares()

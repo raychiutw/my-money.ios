@@ -297,7 +297,7 @@ public final class AccountsModel: Alerting {
     public func makeCardDetail(for card: CreditCard) -> CreditCardDetailModel {
         CreditCardDetailModel(
             card: card, bankAccounts: bankAccounts, loadedVersion: freshness.version, scope: scope, repository: repository,
-            permissions: permissions, context: context
+            transactions: transactions, permissions: permissions, context: context
         )
     }
 
@@ -363,7 +363,6 @@ public final class AccountsModel: Alerting {
             async let summary = repository.balanceSummary(scope: scope)
             async let pendingAdvances = fetchPendingAdvanceTotal(for: scope)
             let (loadedAccounts, loadedSummary) = try await (accounts, summary)
-            let loadedPendingAdvances = await pendingAdvances
             // 被取消(換了範圍)或已經過期的結果不套用。
             guard !Task.isCancelled, scope == self.scope else { return }
             cashWallets = loadedAccounts.compactMap { if case .cash(let wallet) = $0 { wallet } else { nil } }
@@ -374,9 +373,17 @@ public final class AccountsModel: Alerting {
             memory.record(count: cashWallets.count, for: "cash.\(scope)")
             memory.record(count: bankAccounts.count, for: "bank.\(scope)")
             memory.record(count: creditCards.count, for: "card.\(scope)")
-            pendingAdvanceTotal = loadedPendingAdvances
+            // 帳戶先顯示,不等待報銷總額(打的是代墊端點,比帳戶慢);回來再補橫幅。
+            // 標記必須現在就寫:橫幅依標記(載入的範圍)判斷,而且不該因為報銷總額還沒回來就再開一次載入。
             freshness.markLoaded(key)
             phase = .loaded
+            let loadedPendingAdvances = await pendingAdvances
+            guard !Task.isCancelled, scope == self.scope else {
+                // 報銷總額沒載完就被取消(例如切走 tab):讓下次回到畫面補抓。
+                freshness.invalidate(ifLoaded: key)
+                return
+            }
+            pendingAdvanceTotal = loadedPendingAdvances
             await permissions?.loadIfNeeded()
         } catch {
             // 被取消的載入(換了範圍)不是載入失敗;下一次載入會更新畫面。

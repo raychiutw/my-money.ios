@@ -62,6 +62,11 @@ public struct LiveTransactionRepository: TransactionRepository {
         if let keyword = query.keyword?.trimmingCharacters(in: .whitespacesAndNewlines), !keyword.isEmpty {
             items.append(URLQueryItem(name: "q", value: keyword))
         }
+        // 含上期延入(上游 ADR 0051):清單與區間統計都要送,兩邊才一致;後端要帳戶與起日才認,缺了就不送;結帳日只給歷史週期,且要搭配含上期延入。
+        if query.includePriorDeferred, query.accountID != nil, query.from != nil {
+            items.append(URLQueryItem(name: "include_prior_deferred", value: "1"))
+            if let statement = query.cycleStatementDate { items.append(URLQueryItem(name: "cycle_statement_date", value: statement.iso)) }
+        }
         return items
     }
 

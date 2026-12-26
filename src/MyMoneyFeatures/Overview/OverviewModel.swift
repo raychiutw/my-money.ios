@@ -262,7 +262,6 @@ public final class OverviewModel {
                 ? previousQuickPresets
                 : Self.fetchQuickPresets(quickPresetsRepository)
             let (loadedSummary, loadedAccounts, loadedSummaries, loadedBudgets) = try await (summary, accounts, summaries, budgets)
-            let (loadedForecast, loadedGoals, loadedQuickPresets) = await (forecast, goals, fetchedQuickPresets)
             // 被取消(換了視角)或已經過期的結果不套用。
             guard !Task.isCancelled, scope == self.scope else { return }
             self.summary = loadedSummary
@@ -274,14 +273,22 @@ public final class OverviewModel {
             monthExpense = thisMonth?.expense ?? .zero
             overBudgets = loadedBudgets.budgets.filter(\.isOver).map(OverBudget.init)
             budgetSummary = loadedBudgets.summary
+            // 核心區塊先顯示,不等次要資料:prod 實測 `/forecast` 單次後端耗時曾到 34.8 秒,等它會讓整個總覽卡在載入中。
+            // 標記必須現在就寫:畫面依標記判斷要顯示什麼,而且不該因為次要資料還沒回來就再開一次載入。
+            freshness.markLoaded(key)
+            phase = .loaded
+            let (loadedForecast, loadedGoals, loadedQuickPresets) = await (forecast, goals, fetchedQuickPresets)
+            guard !Task.isCancelled, scope == self.scope else {
+                // 次要資料沒載完就被取消(例如切走 tab):讓下次回到畫面補抓。
+                freshness.invalidate(ifLoaded: key)
+                return
+            }
             self.goals = loadedGoals
             self.forecast = loadedForecast
             if let loadedQuickPresets {
                 quickPresets = loadedQuickPresets
                 hasLoadedQuickPresets = true
             }
-            freshness.markLoaded(key)
-            phase = .loaded
         } catch {
             // 被取消的載入不是載入失敗;下一次載入會更新畫面。
             guard !Task.isCancelled, scope == self.scope else { return }

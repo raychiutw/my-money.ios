@@ -73,7 +73,8 @@ public protocol HouseholdRepository: Sendable {
     func removeMember(_ userID: UserID) async throws
 
     /// 每位成員的家庭公帳代墊統計與明細;還沒加入家庭時是空的。
-    func advances() async throws -> [HouseholdAdvance]
+    /// 已結清與報銷單依上游 ADR 0051 分頁:`historyOffset` 與 `historyLimit` 兩個清單共用(`nil` 是後端預設的一批);待報銷維持全量。
+    func advances(historyOffset: Int, historyLimit: Int?) async throws -> [HouseholdAdvance]
 
     /// 從家庭共同基金撥款報銷代墊款。回傳後端的訊息;一般成員替其他成員撥款時回 403。
     func reimburse(_ reimbursement: Reimbursement) async throws -> String
@@ -93,4 +94,11 @@ public protocol HouseholdRepository: Sendable {
 
     /// 刪除撥款沖帳紀錄:成對刪除兩端、回滾餘額,被它結清的代墊退回待報銷。
     func deleteReimbursement(_ id: TransactionID) async throws
+}
+
+extension HouseholdRepository {
+    /// 第一批(後端預設的一批已結清與報銷單)。
+    public func advances() async throws -> [HouseholdAdvance] {
+        try await advances(historyOffset: 0, historyLimit: nil)
+    }
 }

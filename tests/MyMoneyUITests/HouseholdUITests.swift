@@ -99,6 +99,29 @@ final class HouseholdUITests: XCTestCase {
         XCTAssertTrue(restored.waitForExistence(timeout: 3), "解除報銷後明細沒有回到待報銷")
     }
 
+    /// 已結清「載入更多」(上游 ADR 0051、#425):每批 1 筆,第一批只有一筆、底部有「載入更多」;點了第二筆接在後面,按鈕消失。
+    @MainActor
+    func testSettledHistoryLoadMore() throws {
+        let app = XCUIApplication.launchUITesting(
+            flags: ["-uiTestingJoinedHousehold", "-uiTestingAdvanceStates", "-uiTestingAdvanceHistoryPaging"], signedIn: true
+        )
+        app.tabBars.buttons["家庭"].tap()
+        app.openMemberDetail("in-memory-member-1")
+        XCTAssertTrue(app.navigationBars["小明"].waitForExistence(timeout: 5), "沒有推入代墊詳細頁")
+        app.segmentedControls["advance.tab"].buttons["已結清明細"].tap()
+
+        let first = app.descendants(matching: .any)["advance.settled.sample-settled-reimbursed"]
+        let second = app.descendants(matching: .any)["advance.settled.sample-settled-external"]
+        XCTAssertTrue(first.waitForExistence(timeout: 3), "第一批沒有第一筆")
+        XCTAssertFalse(second.exists, "第一批不該有第二筆")
+        let more = app.buttons["advance.settled.loadMore"]
+        XCTAssertTrue(ScrollSupport.revealFully(more, in: app), "沒有「載入更多」")
+        XCTAssertEqual(more.label, "載入更多", "VoiceOver 要讀得出「載入更多」")
+        more.tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 5), "載入更多後沒有第二筆")
+        XCTAssertTrue(more.waitForNonExistence(timeout: 3), "到底後「載入更多」應該消失")
+    }
+
     /// 撥款沖帳紀錄的編輯與刪除(上游 ADR 0031、#314):⋯ 選單的「編輯」改金額,「刪除」要先確認。
     @MainActor
     func testEditAndDeleteReimbursementRecord() throws {

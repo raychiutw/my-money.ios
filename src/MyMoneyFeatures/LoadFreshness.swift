@@ -52,4 +52,10 @@ public struct LoadFreshness<Scope: Hashable & Sendable> {
     public mutating func markLoaded(_ loaded: ReloadKey<Scope>) {
         key = loaded
     }
+
+    /// 核心區塊先標記已載入、次要資料卻在途中被取消時呼叫:讓下次 `isStale` 為 true 而補抓。
+    /// 只在標記還是這一次載入寫的才清,以免蓋掉較新的載入(換了範圍或版本)。
+    public mutating func invalidate(ifLoaded loaded: ReloadKey<Scope>) {
+        if key == loaded { key = nil }
+    }
 }

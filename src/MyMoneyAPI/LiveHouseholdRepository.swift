@@ -42,8 +42,12 @@ public struct LiveHouseholdRepository: HouseholdRepository {
         try await client.send("DELETE", "/households/members/\(userID.rawValue)")
     }
 
-    public func advances() async throws -> [HouseholdAdvance] {
-        let dtos: [AdvanceDTO] = try await client.get("/households/advances")
+    public func advances(historyOffset: Int, historyLimit: Int?) async throws -> [HouseholdAdvance] {
+        // 已結清與報銷單共用同一組位移與筆數;第一批不帶參數，用後端預設(上游 ADR 0051)。
+        var query: [URLQueryItem] = []
+        if let historyLimit { query.append(URLQueryItem(name: "history_limit", value: String(historyLimit))) }
+        if historyOffset > 0 { query.append(URLQueryItem(name: "history_offset", value: String(historyOffset))) }
+        let dtos: [AdvanceDTO] = try await client.get("/households/advances", query: query)
         return try dtos.map { try $0.advance() }
     }
 
@@ -149,6 +153,11 @@ private struct AdvanceDTO: Decodable {
     let settledItems: [ItemDTO]?
     let linkedReimbursed: Decimal?
     let unlinkedReimbursed: Decimal?
+    /// 上游 ADR 0051 起:已結清與報銷單的總筆數與是否還有更多;舊的回應沒有。
+    let settledTotal: Int?
+    let settledHasMore: Bool?
+    let reimbursementTotal: Int?
+    let reimbursementHasMore: Bool?
 
     enum CodingKeys: String, CodingKey {
         case userID = "user_id"
@@ -162,6 +171,10 @@ private struct AdvanceDTO: Decodable {
         case settledItems = "settled_items"
         case linkedReimbursed = "linked_reimbursed"
         case unlinkedReimbursed = "unlinked_reimbursed"
+        case settledTotal = "settled_total"
+        case settledHasMore = "settled_has_more"
+        case reimbursementTotal = "reimbursement_total"
+        case reimbursementHasMore = "reimbursement_has_more"
     }
 
     func advance() throws -> HouseholdAdvance {
@@ -190,7 +203,11 @@ private struct AdvanceDTO: Decodable {
                 SettledAdvanceItem(item: try Self.item(dto), settlement: Self.settlement(dto.reimbursementID))
             },
             linkedReimbursed: Money(linkedReimbursed ?? 0),
-            unlinkedReimbursed: Money(unlinkedReimbursed ?? 0)
+            unlinkedReimbursed: Money(unlinkedReimbursed ?? 0),
+            settledTotal: settledTotal,
+            settledHasMore: settledHasMore ?? false,
+            reimbursementTotal: reimbursementTotal,
+            reimbursementHasMore: reimbursementHasMore ?? false
         )
     }
 

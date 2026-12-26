@@ -65,7 +65,12 @@ public actor InMemoryTransactionRepository: TransactionRepository {
         return stored.enumerated()
             .filter { item in
                 let transaction = item.element
-                guard (query.from.map { $0 <= transaction.date } ?? true), (query.to.map { transaction.date <= $0 } ?? true) else { return false }
+                // 含上期延入(上游 ADR 0051):帳戶加起日都有時,併入日期早於起日、未出帳且延至下期的款項(進行中週期)。
+                let isPriorDeferred = query.includePriorDeferred && query.accountID != nil && query.cycleStatementDate == nil
+                    && query.from.map { transaction.date < $0 } == true && transaction.billing == .deferred
+                if !isPriorDeferred {
+                    guard (query.from.map { $0 <= transaction.date } ?? true), (query.to.map { transaction.date <= $0 } ?? true) else { return false }
+                }
                 guard query.accountID.map({ $0 == transaction.accountID }) ?? true else { return false }
                 guard query.category.map({ $0 == transaction.category }) ?? true else { return false }
                 guard query.type.map({ $0 == transaction.type }) ?? true else { return false }

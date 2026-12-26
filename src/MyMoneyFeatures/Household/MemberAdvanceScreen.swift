@@ -124,7 +124,7 @@ struct MemberAdvanceScreen: View {
                 settledSection(advance)
             }
 
-            Section("共同基金撥款沖帳紀錄(\(advance.reimbursementItems.count) 筆)") {
+            Section("共同基金撥款沖帳紀錄(\(advance.reimbursementCount) 筆)") {
                 if advance.reimbursementItems.isEmpty {
                     Text("尚未有自共同基金撥款報銷之歷史沖帳紀錄。")
                         .font(.subheadline)
@@ -133,6 +133,7 @@ struct MemberAdvanceScreen: View {
                 ForEach(advance.reimbursementItems) { item in
                     reimbursementRow(item, in: advance)
                 }
+                loadMoreRow(.reimbursement, of: advance)
             }
         }
         .confirmationDialog("標記已額外處理", isPresented: $isConfirmingMarkSettled, titleVisibility: .visible) {
@@ -235,7 +236,7 @@ struct MemberAdvanceScreen: View {
     }
 
     private func settledSection(_ advance: HouseholdAdvance) -> some View {
-        Section("已結清代墊明細(\(advance.settledItems.count) 筆)") {
+        Section("已結清代墊明細(\(advance.settledCount) 筆)") {
             if advance.settledItems.isEmpty {
                 Text("還沒有已結清的代墊明細。")
                     .font(.subheadline)
@@ -262,6 +263,39 @@ struct MemberAdvanceScreen: View {
                 .accessibilityAction(named: "解除報銷") {
                     if model.canUnlink(settled, in: advance) { settledToUnlink = settled }
                 }
+            }
+            loadMoreRow(.settled, of: advance)
+        }
+    }
+
+    /// 清單底部的「載入更多」(上游 ADR 0051):後端說還有更多才出現;失敗時顯示原因與「重試」,已顯示的資料不動。
+    /// 文字允許換行(AX5 不截斷),列高隨字級長高。
+    @ViewBuilder
+    private func loadMoreRow(_ list: AdvanceHistoryList, of advance: HouseholdAdvance) -> some View {
+        if model.canLoadMoreHistory(list, of: advance) {
+            let state = model.historyLoadState(list, of: advance.memberID)
+            let name = list == .settled ? "settled" : "reimbursement"
+            VStack(alignment: .leading, spacing: 8) {
+                if case .failed(let message) = state {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("advance.\(name).loadMoreError")
+                }
+                Button {
+                    Task { await model.loadMoreHistory(list, of: advance.memberID) }
+                } label: {
+                    HStack(spacing: 8) {
+                        if state == .loading { ProgressView() }
+                        Text(state == .loading ? "載入中…" : (state == .idle ? "載入更多" : "重試"))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(state == .loading)
+                .accessibilityIdentifier("advance.\(name).loadMore")
             }
         }
     }
